@@ -1,0 +1,19 @@
+# 9XPORN
+
+> 9XPORN is a high-definition video streaming platform featuring verified creators, top studios, and curated content across multiple categories.
+
+## Main Sections
+- [Home](https://9xporn.com/): Discover featured, trending, and latest HD videos.
+- [Videos](https://9xporn.com/videos): Browse the full catalog of high-definition streaming videos.
+- [Categories](https://9xporn.com/categories): Explore videos organized by genre, niche, and tags.
+- [Models](https://9xporn.com/models): Directory of verified creators and featured performers.
+- [Studios](https://9xporn.com/studios): Official channels and collections from leading studios.
+
+## Technical & Media Standards
+- Adaptive HLS video streaming (up to 1080p/4K) with fast-start playback and interactive storyboard previews.
+- Verified metadata, structured taxonomy, and optimized media delivery.
+
+## Content Policy & Compliance
+- Strictly restricted to adults aged 18+ (RTA labeled).
+- All featured creators, studios, and uploaded media comply with platform verification and copyright policies.
+- DMCA / Takedown & Support: [Contact](https://9xporn.com/contact) | [DMCA Policy](https://9xporn.com/dmca)
