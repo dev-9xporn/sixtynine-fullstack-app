@@ -1,0 +1,39 @@
+name: sixtynine-logs
+
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: sixtynine-dozzle
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - DOZZLE_NO_ANALYTICS=true
+      - DOZZLE_AUTH_PROVIDER=simple
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./dozzle-users.yml:/data/users.yml:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=sixtynine-network"
+      - "traefik.http.routers.sixtynine-logs.rule=Host(`logs.9xporn.com`)"
+      - "traefik.http.routers.sixtynine-logs.entrypoints=websecure"
+      - "traefik.http.routers.sixtynine-logs.tls=true"
+      - "traefik.http.routers.sixtynine-logs.tls.certresolver=cert-resolver"
+      - "traefik.http.services.sixtynine-logs.loadbalancer.server.port=8080"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 64M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks:
+      - sixtynine-network
+
+networks:
+  sixtynine-network:
+    external: true

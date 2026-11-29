@@ -48,11 +48,38 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=sixtynine-network"
-      - "traefik.http.routers.sixtynine-web.rule=Host(`9xporn.com`) || Host(`www.9xporn.com`)"
+      - "traefik.http.services.sixtynine-web.loadbalancer.server.port=80"
+
+      # 1. Main web and page router (No rate limit)
+      - "traefik.http.routers.sixtynine-web.rule=(Host(`9xporn.com`) || Host(`www.9xporn.com`))"
       - "traefik.http.routers.sixtynine-web.entrypoints=websecure"
       - "traefik.http.routers.sixtynine-web.tls=true"
       - "traefik.http.routers.sixtynine-web.tls.certresolver=cert-resolver"
-      - "traefik.http.services.sixtynine-web.loadbalancer.server.port=80"
+      - "traefik.http.routers.sixtynine-web.priority=10"
+      - "traefik.http.routers.sixtynine-web.service=sixtynine-web"
+
+      # 2. Video API router (Priority 30 — Completely exempt from rate limits so playback never blocks)
+      - "traefik.http.routers.sixtynine-video-api.rule=(Host(`9xporn.com`) || Host(`www.9xporn.com`)) && PathPrefix(`/api/v1/videos`)"
+      - "traefik.http.routers.sixtynine-video-api.entrypoints=websecure"
+      - "traefik.http.routers.sixtynine-video-api.tls=true"
+      - "traefik.http.routers.sixtynine-video-api.tls.certresolver=cert-resolver"
+      - "traefik.http.routers.sixtynine-video-api.priority=30"
+      - "traefik.http.routers.sixtynine-video-api.service=sixtynine-web"
+
+      # 3. All other /api/* routes (Priority 20 — Rate limited: 60 requests per 10 seconds)
+      - "traefik.http.routers.sixtynine-api.rule=(Host(`9xporn.com`) || Host(`www.9xporn.com`)) && PathPrefix(`/api`)"
+      - "traefik.http.routers.sixtynine-api.entrypoints=websecure"
+      - "traefik.http.routers.sixtynine-api.tls=true"
+      - "traefik.http.routers.sixtynine-api.tls.certresolver=cert-resolver"
+      - "traefik.http.routers.sixtynine-api.priority=20"
+      - "traefik.http.routers.sixtynine-api.service=sixtynine-web"
+      - "traefik.http.routers.sixtynine-api.middlewares=api-ratelimit"
+
+      # Rate Limit Middleware configuration
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.average=60"
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.period=10s"
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=60"
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.sourcecriterion.requestheadername=CF-Connecting-IP"
     depends_on:
       web:
         condition: service_healthy

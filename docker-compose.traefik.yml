@@ -2,13 +2,14 @@ name: sixtynine-proxy
 
 services:
   traefik:
-    image: traefik:latest
+    image: traefik:v3.3
     container_name: sixtynine-traefik
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    environment:
+      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
     command:
-      # Security: Disable public dashboard in production
       - "--api.dashboard=false"
       - "--log.level=ERROR"
       - "--providers.docker=true"
@@ -16,13 +17,13 @@ services:
       - "--providers.docker.network=sixtynine-network"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
-      # Force HTTP -> HTTPS Redirect
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
       - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
-      # SSL Certificate Resolver
-      - "--certificatesresolvers.cert-resolver.acme.httpchallenge=true"
-      - "--certificatesresolvers.cert-resolver.acme.httpchallenge.entrypoint=web"
+      # Cloudflare DNS Challenge
+      - "--certificatesresolvers.cert-resolver.acme.dnschallenge=true"
+      - "--certificatesresolvers.cert-resolver.acme.dnschallenge.provider=cloudflare"
+      - "--certificatesresolvers.cert-resolver.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53"
       - "--certificatesresolvers.cert-resolver.acme.email=support@9xporn.com"
       - "--certificatesresolvers.cert-resolver.acme.storage=/letsencrypt/acme.json"
     volumes:

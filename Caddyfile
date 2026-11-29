@@ -1,7 +1,7 @@
 :80 {
-    # ১. ভিডিও এন্ডপয়েন্ট (Rate Limit মুক্ত)
+    # 1. Video endpoints
     handle /api/v1/videos/* {
-        reverse_proxy api-service:3000 {
+        reverse_proxy web:3000 {
             header_up Host {host}
             header_up X-Real-IP {http.request.header.CF-Connecting-IP}
             header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
@@ -9,16 +9,9 @@
         }
     }
 
-    # ২. বাকি সব API এন্ডপয়েন্ট (Database ও Brute-force সুরক্ষার জন্য Rate Limit সহ)
+    # 2. All other API endpoints
     handle /api/* {
-        rate_limit {
-            zone api_zone {
-                key {http.request.header.CF-Connecting-IP}
-                events 60
-                window 10s
-            }
-        }
-        reverse_proxy api-service:3000 {
+        reverse_proxy web:3000 {
             header_up Host {host}
             header_up X-Real-IP {http.request.header.CF-Connecting-IP}
             header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
@@ -26,9 +19,10 @@
         }
     }
 
-    # ৩. মেইন ওয়েব অ্যাপ (কোনো Rate Limit ছাড়া — সর্বোচ্চ স্পিড ও UX-এর জন্য)
+    # 3. Main web app (Automatically load balances across the 2 replicas)
     handle {
-        reverse_proxy api-service:3000 {
+        reverse_proxy web:3000 {
+            lb_policy round_robin
             header_up Host {host}
             header_up X-Real-IP {http.request.header.CF-Connecting-IP}
             header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
