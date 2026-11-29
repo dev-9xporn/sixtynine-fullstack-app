@@ -2,13 +2,14 @@ name: sixtynine-proxy
 
 services:
   traefik:
-    image: traefik:v3.3
+    image: traefik:latest
     container_name: sixtynine-traefik
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     environment:
       - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+      - DOCKER_API_VERSION=1.44
     command:
       - "--api.dashboard=false"
       - "--log.level=ERROR"
