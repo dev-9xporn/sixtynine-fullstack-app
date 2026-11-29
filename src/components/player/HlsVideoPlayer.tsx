@@ -633,6 +633,46 @@ export default function HlsVideoPlayer({
       window.removeEventListener("keydown", unlockAudioOnFirstInteraction);
     };
   }, [autoPlay, isPrewarming, videoUrl, defaultVolume]);
+  
+  // =========================================================================
+  // 9. Auto-Rotate Screen to Landscape on Mobile Fullscreen (Android + iOS)
+  // =========================================================================
+  useEffect(() => {
+    const videoEl = videoRef.current as
+      | (HTMLVideoElement & {
+          webkitEnterFullscreen?: () => void;
+        })
+      | null;
+
+    const handleFullscreenChange = async () => {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (orientation: "landscape" | "portrait") => Promise<void>;
+        unlock?: () => void;
+      };
+
+      try {
+        if (document.fullscreenElement) {
+          await orientation?.lock?.("landscape");
+        } else {
+          orientation?.unlock?.();
+        }
+      } catch {
+        // Fallback for iOS Safari when container fullscreen isn't supported
+        if (!document.fullscreenElement && videoEl?.webkitEnterFullscreen) {
+          try {
+            videoEl.webkitEnterFullscreen();
+          } catch {
+            // Ignore if user gesture is required
+          }
+        }
+      }
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, []);
 
   const hlsProps: HlsJsVideoConfigProps = useMemo(
     () => ({

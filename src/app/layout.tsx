@@ -9,6 +9,7 @@ import { constructMetadata } from "@/utils/seo";
 import { VisitorTracker } from "@/components/analytics/VisitorTracker";
 import { InteractionHydrator } from "@/components/interactions/InteractionHydrator";
 import { AgeVerificationModal } from "@/components/common/AgeVerificationModal";
+import NextTopLoader from "nextjs-toploader";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -106,6 +107,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body
         className={`${inter.className} ${inter.variable} min-h-screen flex flex-col antialiased`}
       >
+      <NextTopLoader
+          color="#e41b68"
+          initialPosition={0.08}
+          crawlSpeed={200}
+          height={3}
+          crawl={true}
+          showSpinner={false}
+          easing="ease"
+          speed={200}
+        />
         <VisitorTracker />
         <InteractionHydrator />
 
