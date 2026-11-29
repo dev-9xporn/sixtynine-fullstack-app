@@ -1,0 +1,82 @@
+name: sixtynine-fullstack
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env.production
+    environment:
+      - NODE_OPTIONS=--max-old-space-size=768
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "0.80"
+          memory: 1024M
+        reservations:
+          memory: 384M
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "15m"
+        max-file: "3"
+    networks:
+      - sixtynine-internal
+      - sixtynine-network
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: sixtynine-caddy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=sixtynine-network"
+      - "traefik.http.routers.sixtynine-web.rule=Host(`9xporn.com`) || Host(`www.9xporn.com`)"
+      - "traefik.http.routers.sixtynine-web.entrypoints=websecure"
+      - "traefik.http.routers.sixtynine-web.tls=true"
+      - "traefik.http.routers.sixtynine-web.tls.certresolver=cert-resolver"
+      - "traefik.http.services.sixtynine-web.loadbalancer.server.port=80"
+    depends_on:
+      web:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - sixtynine-network
+      - sixtynine-internal
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  sixtynine-internal:
+    name: sixtynine-internal
+    driver: bridge
+  sixtynine-network:
+    external: true

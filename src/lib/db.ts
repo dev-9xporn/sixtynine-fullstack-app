@@ -26,6 +26,10 @@ if (!global.mongoose) {
 }
 
 export async function connectDB(): Promise<Connection> {
+  if (!MONGODB_URI) {
+    throw new Error("Please define the MONGODB_URI environment variable.");
+  }
+
   if (cached.conn && mongoose.connection.readyState === 1) {
     return cached.conn;
   }

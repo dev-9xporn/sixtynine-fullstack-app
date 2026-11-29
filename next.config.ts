@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
+  // Enable standalone output for minimal Docker production image
+  output: "standalone",
+
   // 1. Hide the X-Powered-By header and disable browser source maps in production
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
@@ -18,7 +21,7 @@ const nextConfig: NextConfig = {
     ],
   }),
 
-  // 4. Serve pre-optimized WebP assets directly from Cloudflare CDN edge
+  // 3. Serve pre-optimized WebP assets directly from Cloudflare CDN edge
   // Bypasses VPS CPU re-encoding and saves VPS outbound bandwidth while maximizing LCP speed
   images: {
     unoptimized: true,
@@ -31,6 +34,7 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+
   // 4. Enable React Compiler for automatic memoization and rendering optimization
   reactCompiler: true,
 

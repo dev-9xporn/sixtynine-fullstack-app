@@ -1,0 +1,38 @@
+:80 {
+    # ১. ভিডিও এন্ডপয়েন্ট (Rate Limit মুক্ত)
+    handle /api/v1/videos/* {
+        reverse_proxy api-service:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # ২. বাকি সব API এন্ডপয়েন্ট (Database ও Brute-force সুরক্ষার জন্য Rate Limit সহ)
+    handle /api/* {
+        rate_limit {
+            zone api_zone {
+                key {http.request.header.CF-Connecting-IP}
+                events 60
+                window 10s
+            }
+        }
+        reverse_proxy api-service:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # ৩. মেইন ওয়েব অ্যাপ (কোনো Rate Limit ছাড়া — সর্বোচ্চ স্পিড ও UX-এর জন্য)
+    handle {
+        reverse_proxy api-service:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+            header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}

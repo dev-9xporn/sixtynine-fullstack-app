@@ -1,0 +1,50 @@
+name: sixtynine-proxy
+
+services:
+  traefik:
+    image: traefik:latest
+    container_name: sixtynine-traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      # Security: Disable public dashboard in production
+      - "--api.dashboard=false"
+      - "--log.level=ERROR"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=sixtynine-network"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      # Force HTTP -> HTTPS Redirect
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
+      # SSL Certificate Resolver
+      - "--certificatesresolvers.cert-resolver.acme.httpchallenge=true"
+      - "--certificatesresolvers.cert-resolver.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.cert-resolver.acme.email=support@9xporn.com"
+      - "--certificatesresolvers.cert-resolver.acme.storage=/letsencrypt/acme.json"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./certificates/letsencrypt:/letsencrypt"
+    ports:
+      - "80:80"
+      - "443:443"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - sixtynine-network
+
+networks:
+  sixtynine-network:
+    name: sixtynine-network
+    driver: bridge
