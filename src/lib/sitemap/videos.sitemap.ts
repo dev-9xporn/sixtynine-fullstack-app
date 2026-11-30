@@ -1,9 +1,12 @@
 import type { QueryFilter } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Media } from "@/models/media.model";
+import "@/models/person.model";
+import "@/models/playlist.model";
 import type { IMedia } from "@/schemas/media.schema";
 import { getStorageFileUrl } from "@/utils/url";
 import { cleanFilenameToTitle } from "@/utils/formatFilename";
+import { buildSeoVideoTitle } from "@/utils/seoTitle";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 
 const PUBLISHED_VIDEOS_FILTER: QueryFilter<IMedia> = {
@@ -19,9 +22,12 @@ interface LeanSitemapVideo {
   slug?: string;
   description?: string;
   badgeText?: string;
+  resolutions?: string[] | null;
   duration?: number;
   createdAt?: Date;
   updatedAt?: Date;
+  persons?: Array<{ name?: string | null }> | null;
+  playlist?: { name?: string | null } | Array<{ name?: string | null }> | null;
   seo?: {
     metaDescription?: string | null;
   };
@@ -43,6 +49,18 @@ function escapeXml(unsafe: string): string {
 }
 
 /**
+ * Keeps title within Google Video Sitemap's 100-character limit
+ */
+function truncateForVideoSitemap(text: string, maxLength = 100): string {
+  if (text.length <= maxLength) return text;
+  const trimmed = text.slice(0, maxLength - 3);
+  const lastSpace = trimmed.lastIndexOf(" ");
+  return (
+    (lastSpace > 60 ? trimmed.slice(0, lastSpace) : trimmed).trim() + "..."
+  );
+}
+
+/**
  * Returns total count of published, indexable videos for sitemap pagination.
  */
 export async function getTotalPublishedVideosCount(): Promise<number> {
@@ -52,7 +70,7 @@ export async function getTotalPublishedVideosCount(): Promise<number> {
 
 /**
  * Fetches paginated published videos with guaranteed non-empty descriptions
- * for standard and Video XML sitemaps.
+ * and SEO-enriched titles for standard and Video XML sitemaps.
  */
 export async function getPaginatedVideosForSitemap({
   skip,
@@ -72,17 +90,46 @@ export async function getPaginatedVideosForSitemap({
     .skip(safeSkip)
     .limit(safeLimit)
     .select(
-      "title slug description badgeText duration createdAt updatedAt seo.metaDescription thumbnails.selected -_id",
+      "title slug description badgeText resolutions duration persons playlist createdAt updatedAt seo.metaDescription thumbnails.selected -_id",
     )
+    .populate("persons", "name -_id")
+    .populate("playlist", "name -_id")
     .lean<LeanSitemapVideo[]>();
 
   return videos.map((video) => {
     const cleanTitle = cleanFilenameToTitle(video.title || "Untitled Video");
+
+    const modelEntities = Array.isArray(video.persons)
+      ? video.persons
+          .filter((p): p is { name: string } => Boolean(p?.name?.trim()))
+          .map((p) => ({ name: p.name.trim() }))
+      : [];
+
+    const rawPlaylists = Array.isArray(video.playlist)
+      ? video.playlist
+      : video.playlist
+        ? [video.playlist]
+        : [];
+
+    const studioEntities = rawPlaylists
+      .filter((s): s is { name: string } => Boolean(s?.name?.trim()))
+      .map((s) => ({ name: s.name.trim() }));
+
+    const seoTitle = buildSeoVideoTitle({
+      title: cleanTitle,
+      models: modelEntities,
+      studios: studioEntities,
+      resolutions: video.resolutions,
+      maxQuality: video.badgeText,
+    });
+
+    const sitemapSafeTitle = truncateForVideoSitemap(seoTitle, 100);
+
     const qualityLabel = video.badgeText?.trim() || "HD";
     const resolvedDescription =
       video.seo?.metaDescription?.trim() ||
       video.description?.trim() ||
-      `Watch ${cleanTitle} in full ${qualityLabel} quality on ${SITE_CONFIG.name}.`;
+      `Watch ${seoTitle} in full ${qualityLabel} quality on ${SITE_CONFIG.name}.`;
 
     const rawThumb =
       video.thumbnails?.selected?.key ||
@@ -90,7 +137,7 @@ export async function getPaginatedVideosForSitemap({
       null;
 
     return {
-      title: escapeXml(cleanTitle),
+      title: escapeXml(sitemapSafeTitle),
       slug: video.slug || "",
       description: escapeXml(resolvedDescription),
       duration: typeof video.duration === "number" ? video.duration : 0,
