@@ -39,6 +39,15 @@ interface LeanSitemapVideo {
   };
 }
 
+function escapeXml(unsafe: string): string {
+  return unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 /**
  * Keeps title within Google Video Sitemap's 100-character limit
  */
@@ -125,9 +134,9 @@ export async function getPaginatedVideosForSitemap({
 
     // Do not wrap with escapeXml; Next.js MetadataRoute.Sitemap handles XML escaping automatically
     return {
-      title: sitemapSafeTitle,
+      title: escapeXml(sitemapSafeTitle),
       slug: video.slug || "",
-      description: resolvedDescription,
+      description: escapeXml(resolvedDescription),
       duration: typeof video.duration === "number" ? video.duration : 0,
       createdAt: video.createdAt,
       updatedAt: video.updatedAt,

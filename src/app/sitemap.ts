@@ -176,10 +176,7 @@ export default async function sitemap(props: {
 
       return videos.map((video) => {
         const thumbnail = toAbsoluteUrl(video.thumbnailUrl);
-        const safeDescription = (
-          video.description?.trim() ||
-          `Watch ${video.title} on ${SITE_CONFIG.name}.`
-        ).slice(0, 2048);
+        const safeDescription = video.description.slice(0, 2048);
 
         return {
           url: `${BASE_URL}/watch/${video.slug}`,
