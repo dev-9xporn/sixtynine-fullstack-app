@@ -69,6 +69,26 @@ export async function getTotalPublishedVideosCount(): Promise<number> {
 }
 
 /**
+ * Cleans truncated descriptions ending with "..." so Google Sitemap gets clean sentences.
+ */
+function cleanSitemapDescription(rawDesc: string, fallback: string): string {
+  const cleaned = rawDesc.replace(/\s+/g, " ").trim();
+  if (!cleaned) return fallback;
+
+  // If the stored description was pre-truncated with "..." mid-word/mid-sentence
+  if (cleaned.endsWith("...") || cleaned.endsWith("…")) {
+    const withoutDots = cleaned.replace(/[.…]+$/, "").trim();
+    const lastSpace = withoutDots.lastIndexOf(" ");
+    // Drop the cut-off partial word at the end and close cleanly
+    const cleanCut =
+      lastSpace > 40 ? withoutDots.slice(0, lastSpace).trim() : withoutDots;
+    return cleanCut ? `${cleanCut}.` : fallback;
+  }
+
+  return cleaned;
+}
+
+/**
  * Fetches paginated published videos with guaranteed non-empty descriptions
  * and SEO-enriched titles for standard and Video XML sitemaps.
  */
@@ -122,10 +142,14 @@ export async function getPaginatedVideosForSitemap({
     const sitemapSafeTitle = truncateForVideoSitemap(seoTitle, 100);
 
     const qualityLabel = video.badgeText?.trim() || "HD";
-    const resolvedDescription =
-      video.seo?.metaDescription?.trim() ||
-      video.description?.trim() ||
-      `Watch ${seoTitle} in full ${qualityLabel} quality on ${SITE_CONFIG.name}.`;
+    const fallbackDescription = `Watch ${seoTitle} in full ${qualityLabel} quality on ${SITE_CONFIG.name}.`;
+    const rawDescription =
+      video.seo?.metaDescription?.trim() || video.description?.trim() || "";
+
+    const resolvedDescription = cleanSitemapDescription(
+      rawDescription,
+      fallbackDescription,
+    );
 
     const rawThumb =
       video.thumbnails?.selected?.key ||
