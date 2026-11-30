@@ -17,6 +17,7 @@ import { SITE_CONFIG } from "@/constants/siteConfig";
 import { CACHE_TAGS } from "@/constants/cacheTags";
 import { isValidSlug } from "@/lib/slug-cache";
 import { buildSeoVideoTitle } from "@/utils/seoTitle";
+import { cleanMetaDescription } from "@/utils/seoDescription";
 
 // In-memory negative cache to block repeated invalid ObjectId lookups
 const invalidObjectIds = new Map<string, number>();
@@ -119,18 +120,20 @@ const fetchVideoDetailsFromDB = async (
   const siteName = SITE_CONFIG.name;
 
   // 1. Dynamic description fallback when database description is empty
-  const rawDesc = media.description?.trim();
+  const rawDesc = media.description?.trim() || "";
   const modelText = models.length
     ? ` starring ${models.map((m) => m.name).join(", ")}`
     : "";
   const studioText = studios[0]?.name ? ` from ${studios[0].name}` : "";
-  const fallbackDescription = rawDesc
-    ? rawDesc.length > 160
-      ? `${rawDesc.slice(0, 157)}...`
-      : rawDesc
-    : `Watch ${cleanTitle}${modelText}${studioText} in full HD & 4K on ${siteName}. Stream free adult videos across ${
-        category.map((c) => c.name).join(", ") || "top categories"
-      }.`;
+  const generatedFallback = `Watch ${cleanTitle}${modelText}${studioText} in full HD & 4K on ${siteName}. Stream free adult videos across ${
+    category.map((c) => c.name).join(", ") || "top categories"
+  }.`;
+
+  const resolvedMetaDescription = cleanMetaDescription({
+    description: media.seo?.metaDescription?.trim() || rawDesc,
+    fallback: generatedFallback,
+    maxLength: 160,
+  });
 
   // 2. Deduplicated SEO keywords prioritizing focusKeyword, tags, categories, models, and studios
   const autoKeywords = Array.from(
@@ -179,7 +182,7 @@ const fetchVideoDetailsFromDB = async (
     id: media._id?.toString() || "",
     slug: media.slug || media._id?.toString() || "",
     title: cleanTitle,
-    description: rawDesc || fallbackDescription,
+    description: rawDesc || generatedFallback,
     badgeText: toTitleCase(media.badgeText || ""),
     category,
     tags,
@@ -199,8 +202,7 @@ const fetchVideoDetailsFromDB = async (
     createdAt: media.createdAt ? new Date(media.createdAt).toISOString() : null,
     seo: {
       metaTitle: seoOptimizedTitle,
-      metaDescription:
-        media.seo?.metaDescription?.trim() || fallbackDescription,
+      metaDescription: resolvedMetaDescription,
       focusKeyword: media.seo?.focusKeyword || null,
       keywords: autoKeywords,
       canonicalUrl: media.seo?.canonicalUrl || null,
