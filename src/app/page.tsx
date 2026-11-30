@@ -30,8 +30,6 @@ function parsePageParam(rawPage?: string): number {
 
 /**
  * Generates dynamic SEO metadata and canonical URL for the homepage.
- * Canonicalizes query-filtered states (`?category=...`, `?page=...`)
- * to prevent duplicate indexing across query variations.
  */
 export async function generateMetadata({
   searchParams,
@@ -52,7 +50,7 @@ export async function generateMetadata({
 
   const description = hasValidCategory
     ? `Watch the latest full-length ${categoryLabel} videos in HD & 4K quality on ${SITE_CONFIG.name}. Updated daily with top models and studios.`
-    : `Stream free full-length HD & 4K adult videos on ${SITE_CONFIG.name}. Discover trending scenes, top models, official studios, and daily new releases.`;
+    : `Watch full-length HD & 4K adult videos free on ${SITE_CONFIG.name}. Browse thousands of exclusive scenes, top models, and top studios updated daily.`;
 
   const canonicalPath = hasValidCategory
     ? `/videos/category/${selectedCategory}`
@@ -84,27 +82,27 @@ async function fetchCategories(): Promise<CategoryItem[]> {
 }
 
 /**
- * Async server content component for non-blocking Suspense streaming.
+ * Async server component that streams ONLY the paginated video grid inside Suspense,
+ * keeping the category bar completely stable across filter & page transitions.
  */
-async function HomeVideosContent({
+async function HomeVideosStream({
+  categories,
   selectedCategory,
   currentPage,
 }: {
+  categories: CategoryItem[];
   selectedCategory?: string;
   currentPage: number;
 }) {
-  const [categories, videoResponse] = await Promise.all([
-    fetchCategories(),
-    getGridVideos({
-      limit: PAGINATION_CONFIG.HOME_VIDEOS_LIMIT,
-      page: currentPage,
-      categorySlug:
-        selectedCategory && selectedCategory !== "all"
-          ? selectedCategory
-          : undefined,
-      sortBy: VideoSortBy.LATEST,
-    }),
-  ]);
+  const videoResponse = await getGridVideos({
+    limit: PAGINATION_CONFIG.HOME_VIDEOS_LIMIT,
+    page: currentPage,
+    categorySlug:
+      selectedCategory && selectedCategory !== "all"
+        ? selectedCategory
+        : undefined,
+    sortBy: VideoSortBy.LATEST,
+  });
 
   return (
     <VideoListingClient
@@ -115,11 +113,14 @@ async function HomeVideosContent({
 }
 
 /**
- * Homepage (Server Component)
- * Streams the category bar and paginated video grid via React Suspense.
+ * Homepage (Next.js 16 Server Component)
  */
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const resolvedParams = await searchParams;
+  // Resolve searchParams and cached categories concurrently
+  const [resolvedParams, categories] = await Promise.all([
+    searchParams,
+    fetchCategories(),
+  ]);
 
   const selectedCategory = resolvedParams.category?.trim().toLowerCase();
   const currentPage = parsePageParam(resolvedParams.page);
@@ -136,7 +137,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           />
         }
       >
-        <HomeVideosContent
+        <HomeVideosStream
+          categories={categories}
           selectedCategory={selectedCategory}
           currentPage={currentPage}
         />

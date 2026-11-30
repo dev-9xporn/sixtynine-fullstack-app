@@ -55,6 +55,7 @@ export function HorizontalVideoCard({
   return (
     <Link
       href={`/watch/${slug}`}
+      prefetch={false}
       onClick={handleCardClick}
       aria-label={title}
       className="group relative flex w-full min-w-0 cursor-pointer gap-3 overflow-hidden rounded-xl border border-border/20 bg-card/40 p-2 transition-all duration-300 ease-out hover:border-border/60 hover:bg-card/80 active:scale-[0.98]"

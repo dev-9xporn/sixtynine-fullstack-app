@@ -15,10 +15,6 @@ interface VideoListingClientProps {
   headerTitle?: string;
 }
 
-/**
- * Client directory shell for video feeds combining a sticky category filter bar
- * with URL-synchronized paginated video grids.
- */
 export default function VideoListingClient({
   initialCategories,
   initialVideoResponse,
@@ -74,7 +70,7 @@ export default function VideoListingClient({
           : ""
       }
     >
-      {/* Sticky Category Filter Bar */}
+      {/* Sticky Category Filter Bar (Always stays mounted) */}
       {hasCategories && initialCategories && (
         <div className="sticky top-16 z-40 -mx-2 transform-gpu border-b border-border/40 bg-background/95 px-2 backdrop-blur-md sm:-mx-4 sm:px-4">
           <CategoryRowScroller

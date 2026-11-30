@@ -12,9 +12,6 @@ interface VideoBadgeProps {
   className?: string;
 }
 
-/**
- * Overlay badge pill used for video resolution (e.g., 4K/1080p) and runtime duration.
- */
 export function VideoBadge({
   children,
   positionClass,
@@ -42,11 +39,6 @@ export interface VideoCardMediaProps {
   containerClassName?: string;
 }
 
-/**
- * Interactive 16:9 media container for video cards.
- * Displays a static WebP thumbnail with hover/touch muted MP4 preview playback,
- * IntersectionObserver auto-pause, resolution/duration badges, and watchlist toggle.
- */
 export function VideoCardMedia({
   title,
   thumbnailUrl,
@@ -72,35 +64,20 @@ export function VideoCardMedia({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const startPreview = useCallback(() => {
-    if (hasPreview && videoRef.current) {
-      setIsPlayingPreview(true);
-      const videoElement = videoRef.current;
-
-      if (videoElement.readyState >= 2) {
-        setIsVideoReady(true);
-      }
-
-      const playPromise = videoElement.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {});
-      }
-    }
+    if (!hasPreview) return;
+    setIsPlayingPreview(true);
   }, [hasPreview]);
 
   const stopPreview = useCallback(() => {
-    if (hasPreview && videoRef.current) {
-      setIsPlayingPreview(false);
-      setIsMobileActive(false);
-      setIsVideoReady(false);
-      videoRef.current.pause();
-      videoRef.current.currentTime = 0;
-    }
-  }, [hasPreview]);
+    setIsPlayingPreview(false);
+    setIsMobileActive(false);
+    setIsVideoReady(false);
+  }, []);
 
-  // Pause and reset preview video automatically when card scrolls out of viewport
+  // Pause and unmount preview video when card scrolls out of viewport
   useEffect(() => {
     const cardElement = containerRef.current;
-    if (!cardElement || !hasPreview) return;
+    if (!cardElement || !hasPreview || !isPlayingPreview) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -115,9 +92,9 @@ export function VideoCardMedia({
 
     observer.observe(cardElement);
     return () => {
-      if (cardElement) observer.unobserve(cardElement);
+      observer.disconnect();
     };
-  }, [hasPreview, stopPreview]);
+  }, [hasPreview, isPlayingPreview, stopPreview]);
 
   // Dismiss mobile touch preview when user taps outside the active card
   useEffect(() => {
@@ -153,7 +130,7 @@ export function VideoCardMedia({
   };
 
   const isActiveState = (isPlayingPreview || isMobileActive) && hasPreview;
-  const isVideoPlaying = isPlayingPreview && isVideoReady;
+  const isVideoPlaying = isActiveState && isVideoReady;
   const is4K = quality?.toUpperCase() === "4K";
 
   return (
@@ -191,10 +168,10 @@ export function VideoCardMedia({
         </div>
       )}
 
-      {/* Hover / Touch Muted MP4 Preview */}
-      {hasPreview && (
+      {/* Mount <video> ONLY while user hovers or taps this card */}
+      {isActiveState && (
         <>
-          {isPlayingPreview && !isVideoReady && (
+          {!isVideoReady && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
             </div>
@@ -203,17 +180,18 @@ export function VideoCardMedia({
           <video
             ref={videoRef}
             src={previewVideoUrl!}
+            autoPlay
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="auto"
             disablePictureInPicture
             disableRemotePlayback
             aria-hidden="true"
             onCanPlay={() => setIsVideoReady(true)}
             onPlaying={() => setIsVideoReady(true)}
             className={`absolute inset-0 z-20 h-full w-full object-cover transition-opacity duration-300 ease-out ${
-              isVideoPlaying
+              isVideoReady
                 ? "scale-105 opacity-100"
                 : "pointer-events-none opacity-0"
             }`}
