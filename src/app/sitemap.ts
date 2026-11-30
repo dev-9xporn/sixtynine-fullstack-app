@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
 const BASE_URL = SITE_CONFIG.url.replace(/\/+$/, "");
-const URLS_PER_SITEMAP = 10000;
+const URLS_PER_SITEMAP = 5000;
 
 const PRESET_VIDEO_FEEDS = [
   "trending",
@@ -93,7 +93,10 @@ export async function generateSitemaps() {
 
     return sitemaps;
   } catch (error) {
-    console.warn("[Sitemap] DB unavailable during build, falling back to static segment:", error);
+    console.warn(
+      "[Sitemap] DB unavailable during build, falling back to static segment:",
+      error,
+    );
     return [{ id: "static" }];
   }
 }
@@ -128,7 +131,10 @@ export default async function sitemap(props: {
         })),
       ];
     } catch (error) {
-      console.warn("[Sitemap] Failed to load dynamic categories/studios:", error);
+      console.warn(
+        "[Sitemap] Failed to load dynamic categories/studios:",
+        error,
+      );
       return baseRoutes;
     }
   }
@@ -151,7 +157,8 @@ export default async function sitemap(props: {
         priority: 0.8,
         ...(model.avatarUrl && { images: [toAbsoluteUrl(model.avatarUrl)] }),
       }));
-    } catch {
+    } catch (error) {
+      console.error(`[Sitemap] Failed to generate ${resolvedId}:`, error);
       return [];
     }
   }
@@ -169,7 +176,6 @@ export default async function sitemap(props: {
 
       return videos.map((video) => {
         const thumbnail = toAbsoluteUrl(video.thumbnailUrl);
-        const safeTitle = video.title.slice(0, 100);
         const safeDescription = (
           video.description?.trim() ||
           `Watch ${video.title} on ${SITE_CONFIG.name}.`
@@ -183,7 +189,7 @@ export default async function sitemap(props: {
           images: [thumbnail],
           videos: [
             {
-              title: safeTitle,
+              title: video.title,
               thumbnail_loc: thumbnail,
               description: safeDescription,
               ...(typeof video.duration === "number" &&
@@ -198,7 +204,8 @@ export default async function sitemap(props: {
           ],
         };
       });
-    } catch {
+    } catch (error) {
+      console.error(`[Sitemap] Failed to generate ${resolvedId}:`, error);
       return [];
     }
   }

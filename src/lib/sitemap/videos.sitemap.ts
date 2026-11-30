@@ -21,13 +21,13 @@ interface LeanSitemapVideo {
   title?: string;
   slug?: string;
   description?: string;
-  badgeText?: string;
-  resolutions?: string[] | null;
+  badgeText?: string | null;
+  activeResolutions?: string[] | null;
   duration?: number;
   createdAt?: Date;
   updatedAt?: Date;
   persons?: Array<{ name?: string | null }> | null;
-  playlist?: { name?: string | null } | Array<{ name?: string | null }> | null;
+  playlists?: Array<{ name?: string | null }> | null;
   seo?: {
     metaDescription?: string | null;
   };
@@ -37,15 +37,6 @@ interface LeanSitemapVideo {
       key?: string | null;
     } | null;
   };
-}
-
-function escapeXml(unsafe: string): string {
-  return unsafe
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }
 
 /**
@@ -65,7 +56,7 @@ function truncateForVideoSitemap(text: string, maxLength = 100): string {
  */
 export async function getTotalPublishedVideosCount(): Promise<number> {
   await connectDB();
-  return Media.countDocuments(PUBLISHED_VIDEOS_FILTER).maxTimeMS(3000);
+  return Media.countDocuments(PUBLISHED_VIDEOS_FILTER).maxTimeMS(10000);
 }
 
 /**
@@ -85,15 +76,15 @@ export async function getPaginatedVideosForSitemap({
   const safeLimit = Math.min(Math.max(1, Math.floor(limit)), 5000);
 
   const videos = await Media.find(PUBLISHED_VIDEOS_FILTER)
-    .maxTimeMS(3000)
+    .maxTimeMS(15000)
     .sort({ createdAt: 1 })
     .skip(safeSkip)
     .limit(safeLimit)
     .select(
-      "title slug description badgeText resolutions duration persons playlist createdAt updatedAt seo.metaDescription thumbnails.selected -_id",
+      "title slug description badgeText activeResolutions duration persons playlists createdAt updatedAt seo.metaDescription thumbnails.selected -_id",
     )
     .populate("persons", "name -_id")
-    .populate("playlist", "name -_id")
+    .populate("playlists", "name -_id")
     .lean<LeanSitemapVideo[]>();
 
   return videos.map((video) => {
@@ -105,21 +96,17 @@ export async function getPaginatedVideosForSitemap({
           .map((p) => ({ name: p.name.trim() }))
       : [];
 
-    const rawPlaylists = Array.isArray(video.playlist)
-      ? video.playlist
-      : video.playlist
-        ? [video.playlist]
-        : [];
-
-    const studioEntities = rawPlaylists
-      .filter((s): s is { name: string } => Boolean(s?.name?.trim()))
-      .map((s) => ({ name: s.name.trim() }));
+    const studioEntities = Array.isArray(video.playlists)
+      ? video.playlists
+          .filter((s): s is { name: string } => Boolean(s?.name?.trim()))
+          .map((s) => ({ name: s.name.trim() }))
+      : [];
 
     const seoTitle = buildSeoVideoTitle({
       title: cleanTitle,
       models: modelEntities,
       studios: studioEntities,
-      resolutions: video.resolutions,
+      resolutions: video.activeResolutions,
       maxQuality: video.badgeText,
     });
 
@@ -136,10 +123,11 @@ export async function getPaginatedVideosForSitemap({
       video.thumbnails?.selected?.url ||
       null;
 
+    // Do not wrap with escapeXml; Next.js MetadataRoute.Sitemap handles XML escaping automatically
     return {
-      title: escapeXml(sitemapSafeTitle),
+      title: sitemapSafeTitle,
       slug: video.slug || "",
-      description: escapeXml(resolvedDescription),
+      description: resolvedDescription,
       duration: typeof video.duration === "number" ? video.duration : 0,
       createdAt: video.createdAt,
       updatedAt: video.updatedAt,
