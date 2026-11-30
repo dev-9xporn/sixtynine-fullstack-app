@@ -16,7 +16,7 @@ export const SITE_CONFIG = {
   domain: rawDomain,
   /** Full canonical origin URL without trailing slash (e.g., `https://example.com`) */
   url: normalizedUrl.replace(/\/+$/, ""),
-  description: `Stream free HD and 4K adult videos on ${siteName}. Explore exclusive scenes, top models, leading studios, and fresh daily uploads with fast, seamless playback.`,
+  description: `Unlimited free HD & 4K streaming on ${siteName}. Discover trending scenes, popular models, and daily new releases with instant playback.`,
   /** Default OpenGraph fallback image path resolved relative to `/public` */
   defaultOgImage: "/brand-cover.jpg",
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "support@example.com",
