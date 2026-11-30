@@ -33,6 +33,15 @@ interface LeanSitemapVideo {
   };
 }
 
+function escapeXml(unsafe: string): string {
+  return unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 /**
  * Returns total count of published, indexable videos for sitemap pagination.
  */
@@ -76,12 +85,14 @@ export async function getPaginatedVideosForSitemap({
       `Watch ${cleanTitle} in full ${qualityLabel} quality on ${SITE_CONFIG.name}.`;
 
     const rawThumb =
-      video.thumbnails?.selected?.key || video.thumbnails?.selected?.url || null;
+      video.thumbnails?.selected?.key ||
+      video.thumbnails?.selected?.url ||
+      null;
 
     return {
-      title: cleanTitle,
+      title: escapeXml(cleanTitle),
       slug: video.slug || "",
-      description: resolvedDescription,
+      description: escapeXml(resolvedDescription),
       duration: typeof video.duration === "number" ? video.duration : 0,
       createdAt: video.createdAt,
       updatedAt: video.updatedAt,
