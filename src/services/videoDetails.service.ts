@@ -16,6 +16,7 @@ import { calculateMetric } from "@/utils/metrics";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 import { CACHE_TAGS } from "@/constants/cacheTags";
 import { isValidSlug } from "@/lib/slug-cache";
+import { buildSeoVideoTitle } from "@/utils/seoTitle";
 
 // In-memory negative cache to block repeated invalid ObjectId lookups
 const invalidObjectIds = new Map<string, number>();
@@ -151,6 +152,29 @@ const fetchVideoDetailsFromDB = async (
   const thumbnailSource =
     media.thumbnails?.selected?.key || media.thumbnails?.selected?.url || null;
 
+  const resolvedQualities = media.activeResolutions?.length
+    ? media.activeResolutions
+    : videoAsset?.hlsOutput?.activeResolutions || [];
+
+  const rawMetaTitle = media.seo?.metaTitle?.trim() || "";
+  const normalizedMeta = rawMetaTitle.toLowerCase();
+  const normalizedClean = cleanTitle.toLowerCase();
+
+  const hasCustomMetaTitle =
+    Boolean(rawMetaTitle) &&
+    normalizedMeta !== normalizedClean &&
+    !normalizedMeta.startsWith(`${normalizedClean} |`) &&
+    !normalizedMeta.startsWith(`${normalizedClean} -`);
+
+  const seoOptimizedTitle = hasCustomMetaTitle
+    ? rawMetaTitle
+    : buildSeoVideoTitle({
+        title: cleanTitle,
+        models,
+        studios,
+        resolutions: resolvedQualities,
+      });
+
   return {
     id: media._id?.toString() || "",
     slug: media.slug || media._id?.toString() || "",
@@ -163,9 +187,7 @@ const fetchVideoDetailsFromDB = async (
     models,
     thumbnailUrl: getStorageFileUrl(thumbnailSource),
     videoId: videoAsset?._id ? videoAsset._id.toString() : "",
-    quality: media.activeResolutions?.length
-      ? media.activeResolutions
-      : videoAsset?.hlsOutput?.activeResolutions || [],
+    quality: resolvedQualities,
     duration: formattedDuration || "",
     durationSeconds: rawSeconds,
     views: calculateMetric(media.views),
@@ -176,7 +198,7 @@ const fetchVideoDetailsFromDB = async (
       : null,
     createdAt: media.createdAt ? new Date(media.createdAt).toISOString() : null,
     seo: {
-      metaTitle: media.seo?.metaTitle?.trim() || cleanTitle,
+      metaTitle: seoOptimizedTitle,
       metaDescription:
         media.seo?.metaDescription?.trim() || fallbackDescription,
       focusKeyword: media.seo?.focusKeyword || null,

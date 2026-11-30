@@ -219,9 +219,11 @@ const fetchGridVideosFromDB = async (
         }))
       : [];
 
+    const baseCleanTitle = cleanFilenameToTitle(media.title);
+
     return {
       id: media._id.toString(),
-      title: cleanFilenameToTitle(media.title),
+      title: baseCleanTitle,
       slug: media.slug || "",
       views: calculateMetric(media.views),
       likes: calculateMetric(media.likes),
