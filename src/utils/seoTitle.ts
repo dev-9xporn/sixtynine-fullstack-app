@@ -31,6 +31,36 @@ function containsTerm(baseText: string, term: string): boolean {
 }
 
 /**
+ * Converts lowercase/mixed entity names (like "julia james") to Title Case ("Julia James").
+ */
+function toTitleCase(str: string): string {
+  return str
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+/**
+ * Normalizes the base video title without breaking acronyms like VIP, POV, etc.
+ */
+function normalizeBaseTitle(rawTitle: string): string {
+  const cleaned = rawTitle
+    .replace(/\s+/g, " ")
+    .replace(/^[-–—|:.\s]+|[-–—|:.\s]+$/g, "")
+    .trim();
+
+  if (!cleaned) return "Untitled Video";
+
+  // Only apply Title Case if the entire title was accidentally saved in all-lowercase
+  if (cleaned === cleaned.toLowerCase()) {
+    return toTitleCase(cleaned);
+  }
+
+  return cleaned;
+}
+
+/**
  * Formats an array of entity names cleanly for 1, 2, or large (3–10+) lists.
  * Examples:
  * - 1 item:  "Abigail Mac"
@@ -98,13 +128,13 @@ export function buildSeoVideoTitle({
   maxVisibleCast = 2,
   maxVisibleStudios = 2,
 }: BuildSeoVideoTitleOptions): string {
-  const baseTitle = title.trim() || "Untitled Video";
+  const baseTitle = normalizeBaseTitle(title) || "Untitled Video";
 
-  // 1. Deduplicate models and exclude names already present in the base title
+  // 1. Deduplicate models, format to Title Case, and exclude names already in base title
   const validModels = Array.from(
     new Set(
       models
-        .map((m) => m.name?.trim())
+        .map((m) => (m.name ? toTitleCase(m.name) : ""))
         .filter(
           (name): name is string =>
             Boolean(name) && !containsTerm(baseTitle, name),
@@ -112,11 +142,11 @@ export function buildSeoVideoTitle({
     ),
   );
 
-  // 2. Deduplicate studios and exclude names already present in the base title
+  // 2. Deduplicate studios, format to Title Case, and exclude names already in base title
   const validStudios = Array.from(
     new Set(
       studios
-        .map((s) => s.name?.trim())
+        .map((s) => (s.name ? toTitleCase(s.name) : ""))
         .filter(
           (name): name is string =>
             Boolean(name) && !containsTerm(baseTitle, name),
