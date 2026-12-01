@@ -43,7 +43,7 @@ export function UpNextSidebar({
 
   return (
     <aside aria-label={title} className="w-full min-w-0 space-y-3">
-      <PageHeader title={title} />
+      <PageHeader title={title} as="h2" />
 
       {/* Mobile & Tablet Grid (< lg) */}
       <div className={cn(VIDEO_GRID_CLASS, "lg:hidden")}>

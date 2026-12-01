@@ -168,35 +168,37 @@ export function VideoCardMedia({
         </div>
       )}
 
+      {/* Top Buffer Progress Bar while preview video is downloading */}
+      {isActiveState && !isVideoReady && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden bg-white/15"
+        >
+          <div className="h-full w-1/2 animate-[pulse_1s_ease-in-out_infinite] rounded-full bg-primary shadow-[0_0_8px_var(--color-primary)]" />
+        </div>
+      )}
+
       {/* Mount <video> ONLY while user hovers or taps this card */}
       {isActiveState && (
-        <>
-          {!isVideoReady && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            </div>
-          )}
-
-          <video
-            ref={videoRef}
-            src={previewVideoUrl!}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="auto"
-            disablePictureInPicture
-            disableRemotePlayback
-            aria-hidden="true"
-            onCanPlay={() => setIsVideoReady(true)}
-            onPlaying={() => setIsVideoReady(true)}
-            className={`absolute inset-0 z-20 h-full w-full object-cover transition-opacity duration-300 ease-out ${
-              isVideoReady
-                ? "scale-105 opacity-100"
-                : "pointer-events-none opacity-0"
-            }`}
-          />
-        </>
+        <video
+          ref={videoRef}
+          src={previewVideoUrl!}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          disableRemotePlayback
+          aria-hidden="true"
+          onCanPlay={() => setIsVideoReady(true)}
+          onPlaying={() => setIsVideoReady(true)}
+          className={`absolute inset-0 z-20 h-full w-full object-cover transition-opacity duration-300 ease-out ${
+            isVideoReady
+              ? "scale-105 opacity-100"
+              : "pointer-events-none opacity-0"
+          }`}
+        />
       )}
 
       {/* Resolution / Quality Badge */}
@@ -241,7 +243,7 @@ export function VideoCardMedia({
         </button>
       )}
 
-      {/* Center Play Indicator Overlay */}
+      {/* Center Play / Buffering Indicator Overlay */}
       {hasPreview && !isVideoPlaying && (
         <div
           aria-hidden="true"
@@ -249,12 +251,23 @@ export function VideoCardMedia({
             isActiveState ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
         >
-          <div
-            className={`flex h-8 w-8 transform items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform duration-300 ease-out ${
-              isActiveState ? "scale-100" : "scale-90 group-hover:scale-100"
-            }`}
-          >
-            <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+          <div className="relative flex h-10 w-10 items-center justify-center">
+            {/* Outer Spinning & Pulse Ring while buffering */}
+            {isActiveState && (
+              <>
+                <span className="absolute inset-0 animate-ping rounded-full bg-primary/35" />
+                <span className="absolute inset-0 animate-spin rounded-full border-2 border-white/25 border-t-primary" />
+              </>
+            )}
+
+            {/* Inner Play Button */}
+            <div
+              className={`flex h-8 w-8 transform items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform duration-300 ease-out ${
+                isActiveState ? "scale-95" : "scale-90 group-hover:scale-100"
+              }`}
+            >
+              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+            </div>
           </div>
         </div>
       )}
