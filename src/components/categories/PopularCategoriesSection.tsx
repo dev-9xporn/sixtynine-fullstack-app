@@ -37,6 +37,7 @@ export function PopularCategoriesSection({
       {/* ----------------- SECTION HEADER ----------------- */}
       <PageHeader
         title="Popular & Trending"
+        as="h2"
         actions={
           <span className="text-xs text-muted-foreground flex items-center gap-1">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-500" /> High

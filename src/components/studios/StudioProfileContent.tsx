@@ -35,6 +35,7 @@ export async function StudioProfileContent({
         <VideoGridSection
           gridVideos={studioData.videos}
           headerTitle={`${studioData.name}'s Videos`}
+          headerAs="h2"
         />
       )}
     </>

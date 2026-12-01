@@ -6,7 +6,7 @@ import { SITE_CONFIG } from "@/constants/siteConfig";
 // Generate route-specific SEO metadata and OpenGraph tags for the /models directory
 export const metadata: Metadata = constructMetadata({
   title: "Featured Adult Models & Exclusive Creators",
-  description: `Explore top adult models, trending stars, and verified exclusive creators on ${SITE_CONFIG.name}. Browse full model profiles and stream their latest HD & 4K videos.`,
+  description: `Browse top adult model profiles and discover rising superstars on ${SITE_CONFIG.name}. Watch the newest HD & 4K videos from your favorite stars free.`,
   path: "/models",
   keywords: [
     `${SITE_CONFIG.name} models`,

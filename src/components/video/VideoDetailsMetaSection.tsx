@@ -215,7 +215,7 @@ export function VideoDetailsMetaSection({
                   {cat.name}
                 </Link>
               ))}
-            </div>
+            </div> 
           )}
         </div>
       )}

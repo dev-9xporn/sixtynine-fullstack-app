@@ -15,6 +15,7 @@ import { useInteractionStore } from "@/store/useInteractionStore";
 interface VideoGridSectionProps {
   gridVideos: GridPaginatedVideosResponse;
   headerTitle?: string;
+  headerAs?: "h1" | "h2";
   seeAllUrl?: string;
   onSeeAll?: () => void;
   seeAllText?: string;
@@ -29,6 +30,7 @@ interface VideoGridSectionProps {
 export function VideoGridSection({
   gridVideos,
   headerTitle,
+  headerAs = "h1",
   seeAllUrl,
   onSeeAll,
   seeAllText = "See All",
@@ -70,7 +72,11 @@ export function VideoGridSection({
       {/* Optional Section Header */}
       {showHeader && (
         <div className="flex items-center justify-between gap-4">
-          {headerTitle ? <PageHeader title={headerTitle} /> : <div />}
+          {headerTitle ? (
+            <PageHeader title={headerTitle} as={headerAs} />
+          ) : (
+            <div />
+          )}
 
           {hasSeeAll && (
             <div>

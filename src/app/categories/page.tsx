@@ -35,8 +35,17 @@ export default async function CategoriesPage({
     letter: selectedLetter,
   });
 
+  const pageH1 =
+    selectedLetter === "ALL"
+      ? "Explore All Porn Categories & Niches"
+      : selectedLetter === "#"
+        ? "Numeric & Symbol Categories - HD & 4K Videos"
+        : `Categories Starting With ${selectedLetter} - HD & 4K Videos`;
+
   return (
     <PageWrapper>
+      <h1 className="sr-only">{pageH1}</h1>
+
       <Suspense
         key={`${selectedLetter}-page-${currentPage}`}
         fallback={

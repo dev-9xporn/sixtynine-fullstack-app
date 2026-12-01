@@ -8,7 +8,7 @@ import { constructMetadata } from "@/utils/seo";
  */
 export const metadata: Metadata = constructMetadata({
   title: "Top Adult Studios & Exclusive Production Channels",
-  description: `Browse official adult studios, networks, and exclusive production channels on ${SITE_CONFIG.name}. Stream full-length HD & 4K scenes from verified brands.`,
+  description: `Find your favorite adult production studios, networks, and exclusive channels on ${SITE_CONFIG.name}. Watch full HD & 4K videos and movies from verified brands.`,
   path: "/studios",
   keywords: [
     `${SITE_CONFIG.name} studios`,

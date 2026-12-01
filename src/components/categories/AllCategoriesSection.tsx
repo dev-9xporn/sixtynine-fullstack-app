@@ -64,6 +64,7 @@ export function AllCategoriesSection({
       {/* ----------------- PAGE HEADER ----------------- */}
       <PageHeader
         title="All Categories"
+        as="h2"
         actions={
           <span className="text-xs text-muted-foreground">
             Filter alphabetically

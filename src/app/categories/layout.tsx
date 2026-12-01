@@ -6,7 +6,7 @@ import { SITE_CONFIG } from "@/constants/siteConfig";
 // Generate route-specific SEO metadata and OpenGraph tags for the /categories directory
 export const metadata: Metadata = constructMetadata({
   title: "Browse All Adult Video Categories & Genres",
-  description: `Explore our massive collection of premium HD & 4K adult videos across all popular categories, niches, and genres. Filter and stream exactly what you're looking for on ${SITE_CONFIG.name}.`,
+  description: `Check out popular porn categories and niches in HD and 4K quality at ${SITE_CONFIG.name}. Search A-Z genres and watch videos for free.`,
   path: "/categories",
   keywords: [
     `${SITE_CONFIG.name} categories`,
@@ -25,6 +25,8 @@ export const metadata: Metadata = constructMetadata({
 });
 
 // Pass-through layout wrapper for /categories routes
-export default function CategoriesLayout({ children }: LayoutProps<"/models">) {
+export default function CategoriesLayout({
+  children,
+}: LayoutProps<"/categories">) {
   return <>{children}</>;
 }

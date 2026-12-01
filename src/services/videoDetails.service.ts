@@ -16,7 +16,7 @@ import { calculateMetric } from "@/utils/metrics";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 import { CACHE_TAGS } from "@/constants/cacheTags";
 import { isValidSlug } from "@/lib/slug-cache";
-import { buildSeoVideoTitle } from "@/utils/seoTitle";
+import { buildSeoVideoTitle, clampHtmlMetaTitle } from "@/utils/seoTitle";
 import { cleanMetaDescription } from "@/utils/seoDescription";
 
 // In-memory negative cache to block repeated invalid ObjectId lookups
@@ -169,13 +169,14 @@ const fetchVideoDetailsFromDB = async (
     !normalizedMeta.startsWith(`${normalizedClean} |`) &&
     !normalizedMeta.startsWith(`${normalizedClean} -`);
 
-  const seoOptimizedTitle = hasCustomMetaTitle
-    ? rawMetaTitle
+ const seoOptimizedTitle = hasCustomMetaTitle
+    ? clampHtmlMetaTitle(rawMetaTitle, 58)
     : buildSeoVideoTitle({
         title: cleanTitle,
         models,
         studios,
         resolutions: resolvedQualities,
+        maxLength: 58,
       });
 
   return {

@@ -36,6 +36,7 @@ export async function ModelProfileContent({
         <VideoGridSection
           gridVideos={modelData.videos}
           headerTitle={`${modelData.name}'s Videos`}
+          headerAs="h2"
         />
       )}
     </>

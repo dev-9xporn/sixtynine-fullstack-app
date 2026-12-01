@@ -29,15 +29,11 @@ function parsePageParam(rawPage?: string): number {
 }
 
 /**
- * Generates dynamic SEO metadata and canonical URL for the homepage.
+ * Resolves consistent SEO titles, H1 heading, description, and canonical path
+ * for both `generateMetadata` and `HomePage`.
  */
-export async function generateMetadata({
-  searchParams,
-}: HomePageProps): Promise<Metadata> {
-  const resolvedParams = await searchParams;
-  const selectedCategory = resolvedParams.category?.trim().toLowerCase();
-  const currentPage = parsePageParam(resolvedParams.page);
-
+function resolveHomeSeoContext(rawCategory?: string, currentPage = 1) {
+  const selectedCategory = rawCategory?.trim().toLowerCase();
   const hasValidCategory =
     Boolean(selectedCategory) && selectedCategory !== "all";
   const categoryLabel = hasValidCategory
@@ -48,6 +44,10 @@ export async function generateMetadata({
     ? `${categoryLabel} Videos - Free HD & 4K Streaming`
     : "Watch Free HD & 4K Adult Videos Online";
 
+  const h1Title = hasValidCategory
+    ? `${categoryLabel} Videos - Free HD & 4K Streaming`
+    : `Watch Free HD & 4K Adult Videos Online on ${SITE_CONFIG.name}`;
+
   const description = hasValidCategory
     ? `Watch the latest full-length ${categoryLabel} videos in HD & 4K quality on ${SITE_CONFIG.name}. Updated daily with top models and studios.`
     : `Watch full-length HD & 4K adult videos free on ${SITE_CONFIG.name}. Browse thousands of exclusive scenes, top models, and top studios updated daily.`;
@@ -56,8 +56,31 @@ export async function generateMetadata({
     ? `/videos/category/${selectedCategory}`
     : "/";
 
+  return {
+    selectedCategory,
+    baseTitle:
+      currentPage > 1 ? `${baseTitle} (Page ${currentPage})` : baseTitle,
+    h1Title: currentPage > 1 ? `${h1Title} - Page ${currentPage}` : h1Title,
+    description,
+    canonicalPath,
+  };
+}
+
+/**
+ * Generates dynamic SEO metadata and canonical URL for the homepage.
+ */
+export async function generateMetadata({
+  searchParams,
+}: HomePageProps): Promise<Metadata> {
+  const resolvedParams = await searchParams;
+  const currentPage = parsePageParam(resolvedParams.page);
+  const { baseTitle, description, canonicalPath } = resolveHomeSeoContext(
+    resolvedParams.category,
+    currentPage,
+  );
+
   return constructMetadata({
-    title: currentPage > 1 ? `${baseTitle} (Page ${currentPage})` : baseTitle,
+    title: baseTitle,
     description,
     path: canonicalPath,
     noIndex: currentPage > 1,
@@ -116,17 +139,21 @@ async function HomeVideosStream({
  * Homepage (Next.js 16 Server Component)
  */
 export default async function HomePage({ searchParams }: HomePageProps) {
-  // Resolve searchParams and cached categories concurrently
   const [resolvedParams, categories] = await Promise.all([
     searchParams,
     fetchCategories(),
   ]);
 
-  const selectedCategory = resolvedParams.category?.trim().toLowerCase();
   const currentPage = parsePageParam(resolvedParams.page);
+  const { selectedCategory, h1Title } = resolveHomeSeoContext(
+    resolvedParams.category,
+    currentPage,
+  );
 
   return (
     <div className="pt-4">
+      <h1 className="sr-only">{h1Title}</h1>
+
       <Suspense
         key={`${selectedCategory || "all"}-page-${currentPage}`}
         fallback={

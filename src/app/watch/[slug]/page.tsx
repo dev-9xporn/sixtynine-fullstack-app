@@ -337,6 +337,7 @@ async function BottomGridContent({
   return (
     <VideoGridSection
       headerTitle={dynamicTitle}
+      headerAs="h2"
       gridVideos={bottomGridData}
       seeAllUrl={seeAllUrl}
     />

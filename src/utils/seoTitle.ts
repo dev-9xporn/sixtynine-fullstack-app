@@ -19,6 +19,19 @@ export interface BuildSeoVideoTitleOptions {
   maxVisibleCast?: number;
   /** Max number of studios to display before "& More" (default: 2) */
   maxVisibleStudios?: number;
+  /** Optional max length cap (e.g., 58 for HTML <title>, 100 for Video Sitemap) */
+  maxLength?: number;
+}
+
+/**
+ * Keeps HTML <title> within ~58 chars so adding "| SiteName" stays under Google/Bing's 65-70 char limit.
+ */
+export function clampHtmlMetaTitle(title: string, maxLen = 58): string {
+  const cleaned = title.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  const cut = cleaned.slice(0, maxLen - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 35 ? cut.slice(0, lastSpace) : cut).trim();
 }
 
 /**
@@ -52,7 +65,6 @@ function normalizeBaseTitle(rawTitle: string): string {
 
   if (!cleaned) return "Untitled Video";
 
-  // Only apply Title Case if the entire title was accidentally saved in all-lowercase
   if (cleaned === cleaned.toLowerCase()) {
     return toTitleCase(cleaned);
   }
@@ -62,10 +74,6 @@ function normalizeBaseTitle(rawTitle: string): string {
 
 /**
  * Formats an array of entity names cleanly for 1, 2, or large (3–10+) lists.
- * Examples:
- * - 1 item:  "Abigail Mac"
- * - 2 items: "Abigail Mac & Christian Clay"
- * - 5 items: "Abigail Mac, Christian Clay & More"
  */
 function formatEntityList(names: string[], maxVisible: number): string {
   if (names.length === 0) return "";
@@ -79,7 +87,6 @@ function formatEntityList(names: string[], maxVisible: number): string {
 
 /**
  * Checks whether the resolved quality is 1080p or higher (e.g., 1080p, 1440p, 2K, 4K, 2160p, 8K).
- * Returns the normalized label if >= 1080p, otherwise null.
  */
 function resolveHighQualityTag(
   resolutions?: string[] | null,
@@ -95,7 +102,6 @@ function resolveHighQualityTag(
 
   const upper = rawQuality.toUpperCase();
 
-  // Explicit high-res tags
   if (upper.includes("8K") || upper.includes("4320")) return "8K";
   if (upper.includes("4K") || upper.includes("2160")) return "4K";
   if (upper.includes("2K") || upper.includes("1440")) return "1440p";
@@ -103,7 +109,6 @@ function resolveHighQualityTag(
     return "1080p";
   }
 
-  // Fallback numeric check (e.g., "1080p", "1920x1080")
   const numericMatch = upper.match(/(\d{3,4})P?/);
   if (numericMatch) {
     const height = Number(numericMatch[1]);
@@ -111,7 +116,6 @@ function resolveHighQualityTag(
     if (height >= 1080) return `${height}p`;
   }
 
-  // Below 1080p (e.g., 720p, 480p, 360p) -> do not show quality tag
   return null;
 }
 
@@ -127,10 +131,10 @@ export function buildSeoVideoTitle({
   maxQuality,
   maxVisibleCast = 2,
   maxVisibleStudios = 2,
+  maxLength,
 }: BuildSeoVideoTitleOptions): string {
   const baseTitle = normalizeBaseTitle(title) || "Untitled Video";
 
-  // 1. Deduplicate models, format to Title Case, and exclude names already in base title
   const validModels = Array.from(
     new Set(
       models
@@ -142,7 +146,6 @@ export function buildSeoVideoTitle({
     ),
   );
 
-  // 2. Deduplicate studios, format to Title Case, and exclude names already in base title
   const validStudios = Array.from(
     new Set(
       studios
@@ -154,11 +157,9 @@ export function buildSeoVideoTitle({
     ),
   );
 
-  // 3. Format cast and studio labels cleanly
   const modelPrefix = formatEntityList(validModels, maxVisibleCast);
   const studioLabel = formatEntityList(validStudios, maxVisibleStudios);
 
-  // 4. Construct core title
   let coreTitle = baseTitle;
 
   if (modelPrefix && studioLabel) {
@@ -169,8 +170,10 @@ export function buildSeoVideoTitle({
     coreTitle = `${baseTitle} (${studioLabel})`;
   }
 
-  // 5. Append quality badge ONLY if resolution is 1080p or higher
   const highQualityTag = resolveHighQualityTag(resolutions, maxQuality);
+  const fullTitle = highQualityTag
+    ? `${coreTitle} [${highQualityTag}]`
+    : coreTitle;
 
-  return highQualityTag ? `${coreTitle} [${highQualityTag}]` : coreTitle;
+  return maxLength ? clampHtmlMetaTitle(fullTitle, maxLength) : fullTitle;
 }

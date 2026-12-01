@@ -2,14 +2,22 @@ import type { ReactNode } from "react";
 
 export interface PageHeaderProps {
   title: string;
+  as?: "h1" | "h2";
   actions?: ReactNode;
 }
 
 /**
  * Reusable section/page header displaying a primary accent indicator,
- * an H1 heading, and an optional right-aligned actions slot.
+ * a configurable heading level (`h1` by default, `h2` for sub-sections),
+ * and an optional right-aligned actions slot.
  */
-export function PageHeader({ title, actions }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  as = "h1",
+  actions,
+}: PageHeaderProps) {
+  const HeadingTag = as;
+
   return (
     <header className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
       <div className="flex items-center gap-2.5">
@@ -17,9 +25,9 @@ export function PageHeader({ title, actions }: PageHeaderProps) {
           aria-hidden="true"
           className="h-5 w-1 shrink-0 rounded-full bg-primary sm:h-6"
         />
-        <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg md:text-xl">
+        <HeadingTag className="text-base font-bold tracking-tight text-foreground sm:text-lg md:text-xl">
           {title}
-        </h1>
+        </HeadingTag>
       </div>
 
       {actions && (
