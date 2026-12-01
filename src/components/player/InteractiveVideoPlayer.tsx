@@ -37,6 +37,14 @@ function getValidCachedSession(videoId: string): CachedPlaybackSession | null {
   return null;
 }
 
+/**
+ * Checks whether ?autoplay=1 is present in the browser URL.
+ */
+function hasUrlAutoplayParam(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("autoplay") === "1";
+}
+
 export default function InteractiveVideoPlayer({
   videoId,
   mediaId,
@@ -45,8 +53,18 @@ export default function InteractiveVideoPlayer({
   resumeFromHistory = false,
   className = "aspect-video w-full",
 }: InteractiveVideoPlayerProps) {
-  const [hasUserStarted, setHasUserStarted] = useState<boolean>(autoStart);
-  const [isUserInteracted, setIsUserInteracted] = useState<boolean>(autoStart);
+  const [effectiveAutoStart] = useState<boolean>(
+    () => autoStart || hasUrlAutoplayParam(),
+  );
+  const [effectiveResume] = useState<boolean>(
+    () => resumeFromHistory || hasUrlAutoplayParam(),
+  );
+  const [hasUserStarted, setHasUserStarted] = useState<boolean>(
+    () => autoStart || hasUrlAutoplayParam(),
+  );
+  const [isUserInteracted, setIsUserInteracted] = useState<boolean>(
+    () => autoStart || hasUrlAutoplayParam(),
+  );
 
   // Initialize synchronously from cache when available to avoid effect-driven state updates
   const [session, setSession] = useState<CachedPlaybackSession | null>(() =>
@@ -61,7 +79,6 @@ export default function InteractiveVideoPlayer({
 
   // =========================================================================
   // 1. Playback Session & Signed Stream Resolution
-  // Fetches playback tokens and manifest URLs with configurable fetch priority.
   // =========================================================================
   const preparePlaybackSession = useCallback(
     async (isBackgroundPrewarm: boolean) => {
@@ -84,7 +101,6 @@ export default function InteractiveVideoPlayer({
           headers: {
             "x-app-api-key": process.env.NEXT_PUBLIC_INTERNAL_API_KEY || "",
           },
-          // Use low fetch priority during background prewarm to avoid starving critical page assets
           priority: isBackgroundPrewarm ? "low" : "high",
         });
 
@@ -127,7 +143,6 @@ export default function InteractiveVideoPlayer({
         playbackSessionCache.set(videoId, sessionData);
         setSession(sessionData);
       } catch (error: unknown) {
-        // Suppress error banners during passive background prewarm; surface only on explicit user action
         if (!isBackgroundPrewarm) {
           const displayMessage =
             error instanceof Error
@@ -145,13 +160,11 @@ export default function InteractiveVideoPlayer({
 
   // =========================================================================
   // 2. Idle-Time Background Prewarm
-  // Defers stream initialization until the main thread is idle after hydration,
-  // ensuring zero impact on initial page load metrics (LCP / FCP).
   // =========================================================================
   useEffect(() => {
     if (session) return;
 
-    if (autoStart) {
+    if (effectiveAutoStart) {
       let cancelled = false;
       queueMicrotask(() => {
         if (!cancelled) {
@@ -163,7 +176,6 @@ export default function InteractiveVideoPlayer({
       };
     }
 
-    // Respect user data-saving preferences by skipping background preloading
     const connection = (
       navigator as unknown as { connection?: { saveData?: boolean } }
     ).connection;
@@ -190,7 +202,7 @@ export default function InteractiveVideoPlayer({
       }
       if (fallbackTimer) clearTimeout(fallbackTimer);
     };
-  }, [autoStart, session, preparePlaybackSession]);
+  }, [effectiveAutoStart, session, preparePlaybackSession]);
 
   // =========================================================================
   // 3. User Play Trigger & Audio Context Unlock
@@ -215,7 +227,6 @@ export default function InteractiveVideoPlayer({
     setIsUserInteracted(true);
     setHasUserStarted(true);
 
-    // Fallback fetch if background prewarm has not completed or previously failed
     if (!session) {
       void preparePlaybackSession(false);
     }
@@ -236,7 +247,7 @@ export default function InteractiveVideoPlayer({
           storyboardUrl={session.storyboardUrl}
           subtitles={session.subtitles}
           autoPlay={true}
-          resumeFromHistory={resumeFromHistory}
+          resumeFromHistory={effectiveResume}
           isPrewarming={!hasUserStarted}
           isUserInteracted={isUserInteracted}
           onFirstFrameReady={() => setIsStreamPrewarmed(true)}

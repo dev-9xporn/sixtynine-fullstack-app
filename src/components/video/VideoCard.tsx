@@ -64,7 +64,6 @@ export function VideoCard({
   return (
     <Link
       href={href || `/watch/${slug}`}
-      prefetch={false}
       onClick={handleCardClick}
       aria-label={title}
       className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl bg-transparent px-2.5 py-2 transition-all duration-300 ease-out active:scale-[0.98]"

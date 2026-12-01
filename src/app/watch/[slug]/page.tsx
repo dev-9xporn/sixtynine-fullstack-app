@@ -20,9 +20,10 @@ import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 import { constructMetadata } from "@/utils/seo";
 
+export const revalidate = 300;
+
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ autoplay?: string }>;
 }
 
 const WATCH_ROUTE_PREFIX = "/watch";
@@ -71,9 +72,7 @@ function resolveVideoDescription(
  */
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+}: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const normalizedSlug = normalizeSlug(slug);
 
@@ -92,7 +91,6 @@ export async function generateMetadata({
   const canonicalPath =
     media.seo?.canonicalUrl?.trim() || `${WATCH_ROUTE_PREFIX}/${media.slug}`;
 
-  // Combine stored SEO keywords with model, studio, category, and tag names
   const combinedKeywords = Array.from(
     new Set(
       [
@@ -119,24 +117,14 @@ export async function generateMetadata({
 }
 
 /**
- * Video Watch Page (Server Component)
- * Renders the video player, injects Google VideoObject JSON-LD structured data,
- * tracks media views, and streams metadata and related recommendations via Suspense.
+ * Video Watch Page (ISR-enabled Server Component)
  */
-export default async function WatchVideoPage({
-  params,
-  searchParams,
-}: PageProps) {
-  const [{ slug }, resolvedSearchParams] = await Promise.all([
-    params,
-    searchParams,
-  ]);
+export default async function WatchVideoPage({ params }: PageProps) {
+  const { slug } = await params;
   if (!slug) notFound();
 
-  const shouldAutoStart = resolvedSearchParams?.autoplay === "1";
   const normalizedSlug = normalizeSlug(slug);
 
-  // Fetch main video details (shares unstable_cache entry with generateMetadata)
   const media = await getVideoDetails(normalizedSlug);
   if (!media) notFound();
 
@@ -146,7 +134,6 @@ export default async function WatchVideoPage({
   const primaryPersonSlug = media.models?.[0]?.slug;
   const primaryPersonName = media.models?.[0]?.name;
 
-  // Initiate sidebar and bottom grid queries concurrently without blocking initial render
   const sidebarVideosPromise: Promise<GridPaginatedVideosResponse> =
     getGridVideos({
       excludeId: media.id,
@@ -205,8 +192,6 @@ export default async function WatchVideoPage({
               videoId={media.videoId}
               mediaId={media.id}
               posterUrl={media.thumbnailUrl || ""}
-              autoStart={shouldAutoStart}
-              resumeFromHistory={shouldAutoStart}
               className="w-full h-full object-cover"
             />
           </div>
@@ -256,9 +241,6 @@ export default async function WatchVideoPage({
 // HELPER COMPONENTS
 // =========================================================================
 
-/**
- * Streams model-specific sidebar video recommendations with a latest-videos fallback.
- */
 async function SidebarContent({
   sidebarVideosPromise,
   currentVideoId,
@@ -290,9 +272,6 @@ async function SidebarContent({
   return <UpNextSidebar videos={videos} title={sidebarTitle} />;
 }
 
-/**
- * Streams category-related video grid recommendations with a most-viewed fallback.
- */
 async function BottomGridContent({
   bottomVideosPromise,
   currentVideoId,

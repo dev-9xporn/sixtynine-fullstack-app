@@ -7,7 +7,7 @@ import { CustomPagination } from "../common/CustomPagination";
 import type { GridPaginatedVideosResponse } from "@/types/video.types";
 import { PageHeader } from "../common/PageHeader";
 import { EmptyState } from "../common/EmptyState";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { VIDEO_GRID_CLASS } from "@/constants/layout";
 import { useInteractionStore } from "@/store/useInteractionStore";
@@ -38,10 +38,7 @@ export function VideoGridSection({
 }: VideoGridSectionProps) {
   const watchlistedIds = useInteractionStore((s) => s.watchlistedIds);
   const toggleWatchlist = useInteractionStore((s) => s.toggleWatchlist);
-
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
   const { videos = [], currentPage = 1, totalPages = 1 } = gridVideos;
 
@@ -51,17 +48,14 @@ export function VideoGridSection({
   const handlePageChange = (page: number) => {
     if (onPageChange) {
       onPageChange(page);
-    } else {
-      const params = new URLSearchParams(searchParams.toString());
+    } else if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
       if (page <= 1) {
-        params.delete("page");
+        url.searchParams.delete("page");
       } else {
-        params.set("page", page.toString());
+        url.searchParams.set("page", page.toString());
       }
-      const queryString = params.toString();
-      router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-        scroll: false,
-      });
+      router.push(`${url.pathname}${url.search}`, { scroll: false });
     }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
