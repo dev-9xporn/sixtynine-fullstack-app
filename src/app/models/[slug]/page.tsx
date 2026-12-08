@@ -13,30 +13,22 @@ import {
 } from "@/services/model.service";
 import { constructMetadata } from "@/utils/seo";
 
+export const revalidate = 60;
+
 interface ModelPreviewPageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
 }
 
 const itemsPerPage = PAGINATION_CONFIG.MODELS_GRID_VIDEO_LIMIT;
 
-/**
- * Generates dynamic SEO metadata, OpenGraph tags, and self-referencing canonical URLs
- * for an individual model profile page using a lightweight cached header query.
- */
 export async function generateMetadata({
   params,
-  searchParams,
 }: ModelPreviewPageProps): Promise<Metadata> {
-  const [{ slug }, { page }] = await Promise.all([params, searchParams]);
-  const normalizedSlug = decodeURIComponent(slug || "")
-    .trim()
-    .toLowerCase();
-  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
+  const { slug } = await params;
+  const normalizedSlug = decodeURIComponent(slug || "").trim().toLowerCase();
 
   const modelHeader = await getModelHeaderBySlug(normalizedSlug);
 
-  // Return no-index fallback metadata when the model profile does not exist
   if (!modelHeader) {
     return constructMetadata({
       title: "Model Not Found",
@@ -49,20 +41,14 @@ export async function generateMetadata({
   const baseTitle =
     modelHeader.seo?.metaTitle ||
     `${modelHeader.name} - Official Profile & HD Videos`;
-  const pageTitle =
-    currentPage > 1 ? `${baseTitle} - Page ${currentPage}` : baseTitle;
-  const canonicalPath =
-    currentPage > 1
-      ? `/models/${modelHeader.slug}?page=${currentPage}`
-      : `/models/${modelHeader.slug}`;
 
   return constructMetadata({
-    title: pageTitle,
+    title: baseTitle,
     description:
       modelHeader.seo?.metaDescription ||
       modelHeader.bio ||
       `Watch exclusive HD & 4K videos featuring ${modelHeader.name} on ${SITE_CONFIG.name}.`,
-    path: canonicalPath,
+    path: `/models/${modelHeader.slug}`,
     image: modelHeader.media?.avatar?.url || modelHeader.media?.coverImage?.url,
     type: "profile",
     keywords: modelHeader.seo?.keywords || [],
@@ -70,32 +56,20 @@ export async function generateMetadata({
   });
 }
 
-/**
- * Model Profile Page (Server Component)
- * Resolves route parameters, injects JSON-LD structured data, tracks entity views,
- * and streams paginated model videos via React Suspense.
- */
 export default async function ModelItemPreviewPage({
   params,
-  searchParams,
 }: ModelPreviewPageProps) {
-  // Resolve route and query parameters in parallel
-  const [{ slug }, { page }] = await Promise.all([params, searchParams]);
-  const normalizedSlug = decodeURIComponent(slug || "")
-    .trim()
-    .toLowerCase();
-  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
+  const { slug } = await params;
+  const normalizedSlug = decodeURIComponent(slug || "").trim().toLowerCase();
 
-  // Fetch cached model profile details for analytics and Schema.org JSON-LD injection
   const modelData = await getModelProfileDetails({
     slug: normalizedSlug,
-    page: currentPage,
+    page: 1,
     limit: itemsPerPage,
   });
 
   return (
     <PageWrapper className="space-y-6 sm:space-y-8">
-      {/* Record model profile page view only when a valid model exists */}
       {modelData && (
         <EntityPageViewTracker
           targetType="model"
@@ -103,7 +77,6 @@ export default async function ModelItemPreviewPage({
         />
       )}
 
-      {/* Inject Person/Profile JSON-LD structured data for search engine rich results */}
       {modelData && (
         <ModelProfileSchema
           name={modelData.name}
@@ -118,15 +91,14 @@ export default async function ModelItemPreviewPage({
         />
       )}
 
-      {/* Stream model header and paginated video grid with skeleton fallback */}
       <Suspense
-        key={`${normalizedSlug}-page-${currentPage}`}
+        key={`${normalizedSlug}-page-1`}
         fallback={<ModelProfileSkeleton videoCount={8} />}
       >
         <ModelProfileContent
           limit={itemsPerPage}
           slug={normalizedSlug}
-          page={currentPage}
+          page={1}
         />
       </Suspense>
     </PageWrapper>

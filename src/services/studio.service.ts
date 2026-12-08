@@ -65,8 +65,52 @@ const fetchGridStudiosFromDB = async (
   const { limit, page, letter } = options;
   const skip = (page - 1) * limit;
 
-  // Use `$ne: false` so legacy studio documents missing `isActive` or `isPublic` remain visible
+  // 1. Aggregate published video counts per studio first to guarantee videoCount >= 1
+  const studioStats = await Media.aggregate([
+    {
+      $match: {
+        status: "published",
+        isDeleted: false,
+      },
+    },
+    { $unwind: "$playlists" },
+    {
+      $group: {
+        _id: "$playlists",
+        videoCount: { $sum: 1 },
+      },
+    },
+    {
+      $match: {
+        videoCount: { $gte: 1 },
+      },
+    },
+  ]).option({ maxTimeMS: 2500 });
+
+  if (!studioStats.length) {
+    return {
+      studios: [],
+      currentPage: page,
+      totalPages: 0,
+      totalVideos: 0,
+      limit,
+    };
+  }
+
+  const statsMap = new Map<string, number>();
+  const validPlaylistIds: Types.ObjectId[] = [];
+
+  studioStats.forEach((item) => {
+    if (item._id) {
+      const idStr = item._id.toString();
+      statsMap.set(idStr, item.videoCount);
+      validPlaylistIds.push(new Types.ObjectId(idStr));
+    }
+  });
+
+  // 2. Filter and paginate only among active studios with at least one published video
   const query: Record<string, unknown> = {
+    _id: { $in: validPlaylistIds },
     isDeleted: false,
     status: "active",
     isActive: { $ne: false },
@@ -102,49 +146,16 @@ const fetchGridStudiosFromDB = async (
     };
   }
 
-  const playlistIds = playlists.map(
-    (playlist) => new Types.ObjectId(playlist._id.toString()),
-  );
-
-  // Aggregate published video counts per studio in a single query
-  const mediaStats = await Media.aggregate([
-    {
-      $match: {
-        playlists: { $in: playlistIds },
-        status: "published",
-        isDeleted: false,
-      },
-    },
-    { $unwind: "$playlists" },
-    { $match: { playlists: { $in: playlistIds } } },
-    {
-      $group: {
-        _id: "$playlists",
-        videoCount: { $sum: 1 },
-      },
-    },
-  ]).option({ maxTimeMS: 2500 });
-
-  const statsMap = new Map<string, { videoCount: number }>();
-  mediaStats.forEach((item) => {
-    if (item._id) {
-      statsMap.set(item._id.toString(), {
-        videoCount: item.videoCount,
-      });
-    }
-  });
-
   const formattedStudios: IStudioCard[] = playlists.map((playlist) => {
-    const stats = statsMap.get(playlist._id.toString()) || {
-      videoCount: 0,
-    };
+    const pIdStr = playlist._id.toString();
+    const videoCount = statsMap.get(pIdStr) ?? 0;
 
     return {
-      id: playlist._id.toString(),
+      id: pIdStr,
       name: toTitleCase(playlist.name),
       slug: playlist.slug || "",
       logo: getStorageFileUrl(playlist.media?.logo?.key || null) || "",
-      videoCount: stats.videoCount,
+      videoCount,
       isFeatured: Boolean(playlist.isFeatured),
       isTrending: Boolean(playlist.isTrending),
     };

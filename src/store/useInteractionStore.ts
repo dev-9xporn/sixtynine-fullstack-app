@@ -27,6 +27,8 @@ interface InteractionState {
   isHydrated: boolean;
   /** List of liked video IDs */
   likedIds: string[];
+  /** Session-only authoritative like counts for videos toggled during this session */
+  likeCountOverrides: Record<string, number>;
   /** List of bookmarked/watchlisted video IDs */
   watchlistedIds: string[];
   /** Full metadata snapshots for watchlisted videos */
@@ -34,8 +36,8 @@ interface InteractionState {
 
   /** Fetches authoritative likes and watchlist items from `/api/interactions` once per session */
   hydrateInteractions: () => Promise<void>;
-  /** Optimistically toggles like status for a video and rolls back on API failure */
-  toggleLike: (mediaId: string) => Promise<boolean>;
+  /** Optimistically toggles like status for a video and syncs exact count across views */
+  toggleLike: (mediaId: string, currentCount?: number) => Promise<boolean>;
   /** Optimistically adds or removes a video from the watchlist with automatic rollback */
   toggleWatchlist: (
     mediaId: string,
@@ -55,6 +57,7 @@ export const useInteractionStore = create<InteractionState>()(
     (set, get) => ({
       isHydrated: false,
       likedIds: [],
+      likeCountOverrides: {},
       watchlistedIds: [],
       watchlistItems: [],
 
@@ -78,16 +81,24 @@ export const useInteractionStore = create<InteractionState>()(
         }
       },
 
-      toggleLike: async (mediaId: string) => {
-        const { likedIds } = get();
+      toggleLike: async (mediaId: string, currentCount?: number) => {
+        const { likedIds, likeCountOverrides } = get();
         const currentlyLiked = likedIds.includes(mediaId);
         const nextAction = currentlyLiked ? "unlike" : "like";
 
-        // Apply optimistic state update immediately
+        const nextOverrides = { ...likeCountOverrides };
+        if (typeof currentCount === "number" && Number.isFinite(currentCount)) {
+          nextOverrides[mediaId] = currentlyLiked
+            ? Math.max(0, currentCount - 1)
+            : currentCount + 1;
+        }
+
+        // Apply optimistic state and exact count override immediately
         set({
           likedIds: currentlyLiked
             ? likedIds.filter((id) => id !== mediaId)
             : [mediaId, ...likedIds.filter((id) => id !== mediaId)],
+          likeCountOverrides: nextOverrides,
         });
 
         try {
@@ -105,7 +116,7 @@ export const useInteractionStore = create<InteractionState>()(
           return !currentlyLiked;
         } catch {
           // Revert to pre-optimistic snapshot on network or server error
-          set({ likedIds });
+          set({ likedIds, likeCountOverrides });
           return currentlyLiked;
         }
       },
@@ -203,7 +214,7 @@ export const useInteractionStore = create<InteractionState>()(
     }),
     {
       name: "xc_interactions_cache",
-      // Persist user interaction lists only; keep session `isHydrated` transient
+      // Persist user interaction lists only; keep session `isHydrated` and `likeCountOverrides` transient
       partialize: (state) => ({
         likedIds: state.likedIds,
         watchlistedIds: state.watchlistedIds,

@@ -173,5 +173,18 @@ const mediaSchema = new Schema<IMedia>(
   },
 );
 
+mediaSchema.index({ status: 1, isDeleted: 1, updatedAt: -1, createdAt: -1 });
+mediaSchema.index({ status: 1, isDeleted: 1, views: -1, updatedAt: -1 });
+mediaSchema.index({ status: 1, isDeleted: 1, likesCount: -1, updatedAt: -1 });
+mediaSchema.index({
+  status: 1,
+  isDeleted: 1,
+  durationSeconds: -1,
+  updatedAt: -1,
+});
+mediaSchema.index({ status: 1, isDeleted: 1, "category.id": 1, updatedAt: -1 });
+mediaSchema.index({ status: 1, isDeleted: 1, "actors.id": 1, updatedAt: -1 });
+mediaSchema.index({ status: 1, isDeleted: 1, "studio.id": 1, updatedAt: -1 });
+
 export const Media: Model<IMedia> =
   models.Media || model<IMedia>("Media", mediaSchema, "media");

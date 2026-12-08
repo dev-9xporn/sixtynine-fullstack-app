@@ -93,6 +93,7 @@ export function VideoActionsBar({
 }: VideoActionsBarProps) {
   const likedIds = useInteractionStore((s) => s.likedIds);
   const watchlistedIds = useInteractionStore((s) => s.watchlistedIds);
+  const likeCountOverrides = useInteractionStore((s) => s.likeCountOverrides);
   const toggleLike = useInteractionStore((s) => s.toggleLike);
   const toggleWatchlist = useInteractionStore((s) => s.toggleWatchlist);
   const hydrateInteractions = useInteractionStore((s) => s.hydrateInteractions);
@@ -100,7 +101,6 @@ export function VideoActionsBar({
   const isLiked = likedIds.includes(videoId);
   const isBookmarked = watchlistedIds.includes(videoId);
 
-  const [likesDelta, setLikesDelta] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -119,26 +119,33 @@ export function VideoActionsBar({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isShareOpen]);
 
+  // Use the session override if this video was toggled in the current session, otherwise fall back to server initialLikes
+  const displayLikes = Math.max(
+    0,
+    likeCountOverrides[videoId] !== undefined
+      ? likeCountOverrides[videoId]
+      : initialLikes,
+  );
+
   const handleToggleLike = async () => {
     if (isLiking) return;
     setIsLiking(true);
 
-    const prevLiked = isLiked;
-    setLikesDelta((prev) => prev + (prevLiked ? -1 : 1));
-
     try {
-      const resultLiked = await toggleLike(videoId);
-      if (resultLiked === prevLiked) {
-        // Revert optimistic counter delta if the API request rolled back
-        setLikesDelta((prev) => prev + (prevLiked ? 1 : -1));
-      }
+      await toggleLike(videoId, displayLikes);
     } finally {
       setIsLiking(false);
     }
   };
 
   const handleToggleWatchlist = () => {
-    toggleWatchlist(videoId, watchlistData);
+    toggleWatchlist(videoId, {
+      ...watchlistData,
+      id: videoId,
+      title: videoTitle,
+      slug: watchlistData?.slug || "",
+      likes: displayLikes,
+    });
   };
 
   const handleOpenShare = () => {
@@ -158,8 +165,6 @@ export function VideoActionsBar({
       console.error("Failed to copy URL:", err);
     }
   };
-
-  const displayLikes = Math.max(0, initialLikes + likesDelta);
 
   const siteDomain = SITE_CONFIG.url
     ? SITE_CONFIG.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")

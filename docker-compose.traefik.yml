@@ -21,7 +21,9 @@ services:
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
       - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
-      # Cloudflare DNS Challenge
+      # Trust forwarded headers (CF-Connecting-IP) coming from Cloudflare proxy
+      - "--entrypoints.websecure.forwardedHeaders.insecure=true"
+      # Cloudflare DNS Challenge for SSL certificates
       - "--certificatesresolvers.cert-resolver.acme.dnschallenge=true"
       - "--certificatesresolvers.cert-resolver.acme.dnschallenge.provider=cloudflare"
       - "--certificatesresolvers.cert-resolver.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53"

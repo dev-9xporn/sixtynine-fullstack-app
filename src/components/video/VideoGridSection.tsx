@@ -24,8 +24,8 @@ interface VideoGridSectionProps {
 
 /**
  * Reusable responsive video grid section supporting optional section headers,
- * "See All" navigation links, persistent watchlist toggles, empty state fallback,
- * and clean URL pagination.
+ * "See All" navigation links, persistent watchlist & session like count sync,
+ * empty state fallback, and clean URL pagination.
  */
 export function VideoGridSection({
   gridVideos,
@@ -37,6 +37,7 @@ export function VideoGridSection({
   onPageChange,
 }: VideoGridSectionProps) {
   const watchlistedIds = useInteractionStore((s) => s.watchlistedIds);
+  const likeCountOverrides = useInteractionStore((s) => s.likeCountOverrides);
   const toggleWatchlist = useInteractionStore((s) => s.toggleWatchlist);
   const router = useRouter();
 
@@ -109,12 +110,17 @@ export function VideoGridSection({
           {videos.map((video, index) => {
             const videoId = video.id || `video-${index}`;
             const isBookmarked = watchlistedIds.includes(videoId);
+            const syncedLikes =
+              likeCountOverrides[videoId] !== undefined
+                ? likeCountOverrides[videoId]
+                : (video.likes ?? 0);
 
             return (
               <VideoCard
                 key={videoId}
                 {...video}
                 id={videoId}
+                likes={syncedLikes}
                 isBookmarked={isBookmarked}
                 onWatchlistToggle={() =>
                   toggleWatchlist(videoId, {
@@ -125,7 +131,7 @@ export function VideoGridSection({
                     duration: String(video.duration ?? ""),
                     quality: video.quality || "",
                     views: video.views,
-                    likes: video.likes,
+                    likes: syncedLikes,
                     studios: video.studios,
                     models: video.models,
                   })

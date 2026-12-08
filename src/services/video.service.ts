@@ -37,6 +37,7 @@ type PopulatedMedia = Omit<IMedia, "persons" | "playlists"> & {
   }>;
 };
 
+// Prevent deep-pagination (large skip) database abuse
 const MAX_PAGE_NUMBER = 500;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
@@ -63,6 +64,10 @@ const SORT_QUERY_MAP: Record<VideoSortBy, Record<string, 1 | -1>> = {
   [VideoSortBy.OLDEST]: { createdAt: 1 },
 };
 
+/**
+ * Resolves a valid sort enum into a MongoDB sort specification,
+ * defaulting to `LATEST` if unrecognized.
+ */
 function resolveSortQuery(
   sortBy?: VideoSortBy | string,
 ): Record<string, 1 | -1> {
@@ -72,6 +77,9 @@ function resolveSortQuery(
   return SORT_QUERY_MAP[VideoSortBy.LATEST];
 }
 
+/**
+ * Escapes special regular expression characters in user-supplied search strings.
+ */
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -80,6 +88,10 @@ function escapeRegex(text: string): string {
 // 2. DIRECT DB QUERY FUNCTION
 // =========================================================================
 
+/**
+ * Executes the paginated video query directly against MongoDB.
+ * Throws on database failure so errors are not stored in `unstable_cache`.
+ */
 const fetchGridVideosFromDB = async (
   options: GetGridPaginatedVideosOptions,
 ): Promise<GridPaginatedVideosResponse> => {
@@ -253,9 +265,20 @@ const fetchGridVideosFromDB = async (
 // 3. CACHED WRAPPER WITH NORMALIZATION & SAFE FALLBACK
 // =========================================================================
 
+const getCachedGridVideos = unstable_cache(
+  async (normalizedOptions: GetGridPaginatedVideosOptions) => {
+    return fetchGridVideosFromDB(normalizedOptions);
+  },
+  ["grid-videos"],
+  {
+    revalidate: 60, // Cache video directory pages for 60 seconds
+    tags: [CACHE_TAGS.VIDEOS],
+  },
+);
+
 /**
  * Fetches paginated video cards with normalized parameters, slug pre-validation,
- * and granular tag-based Next.js caching.
+ * negative tag caching, and granular tag-based Next.js caching.
  */
 export async function getGridVideos(
   options: Omit<GetGridPaginatedVideosOptions, "searchQuery"> = {},
@@ -300,6 +323,7 @@ export async function getGridVideos(
     return emptyResponse;
   }
 
+  // Short-circuit known invalid tag slugs to avoid unnecessary DB round-trips
   if (normalizedOptions.tagSlug) {
     const now = Date.now();
     const blockedUntil = invalidTagSlugs.get(normalizedOptions.tagSlug);
@@ -309,6 +333,7 @@ export async function getGridVideos(
     }
   }
 
+  // Pre-validate entity slugs against the in-memory slug cache before hitting the DB
   const slugChecks: Promise<boolean>[] = [];
 
   if (
@@ -339,25 +364,10 @@ export async function getGridVideos(
     }
   }
 
-  const dynamicTags: string[] = [CACHE_TAGS.VIDEOS];
-  if (normalizedOptions.categorySlug) {
-    dynamicTags.push(CACHE_TAGS.category(normalizedOptions.categorySlug));
-  }
-  if (normalizedOptions.personSlug) {
-    dynamicTags.push(CACHE_TAGS.person(normalizedOptions.personSlug));
-  }
-  if (normalizedOptions.playlistSlug) {
-    dynamicTags.push(CACHE_TAGS.playlist(normalizedOptions.playlistSlug));
-  }
-
-  const getCachedData = unstable_cache(fetchGridVideosFromDB, ["grid-videos"], {
-    revalidate: 60,
-    tags: dynamicTags,
-  });
-
   try {
-    const result = await getCachedData(normalizedOptions);
+    const result = await getCachedGridVideos(normalizedOptions);
 
+    // Record empty page-1 tag lookups in the bounded negative cache
     if (
       normalizedOptions.tagSlug &&
       result.totalVideos === 0 &&

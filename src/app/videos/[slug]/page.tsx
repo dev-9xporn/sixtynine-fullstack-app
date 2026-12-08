@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { getGridVideos, VideoSortBy } from "@/services/video.service";
 import VideoListingClient from "@/components/video/VideoListingClient";
-import { VideoGridSkeleton } from "@/components/skeletons/VideoGridSkeleton";
 import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 import { constructMetadata } from "@/utils/seo";
 
+export const revalidate = 60;
+
 interface DynamicVideosPageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
 }
 
 const itemsPerPage = PAGINATION_CONFIG.GRID_VIDEOS_LIMIT;
@@ -22,7 +21,6 @@ interface SortPresetConfig {
   keywords: string[];
 }
 
-// Allowed preset sort routes (any unlisted slug returns a 404 Not Found)
 const SORT_SLUGS: Record<string, SortPresetConfig> = {
   "most-viewed": {
     title: "Most Viewed Videos",
@@ -55,17 +53,6 @@ const SORT_SLUGS: Record<string, SortPresetConfig> = {
       "Viral HD videos",
       "Hot 4K releases",
       `${SITE_CONFIG.name} trending`,
-    ],
-  },
-  latest: {
-    title: "Latest Videos",
-    sortBy: VideoSortBy.LATEST,
-    description: `Watch the latest uploaded HD & 4K video releases updated daily on ${SITE_CONFIG.name}.`,
-    keywords: [
-      "Latest videos",
-      "New HD releases",
-      "Newest 4K videos",
-      `${SITE_CONFIG.name} latest`,
     ],
   },
   longest: {
@@ -103,114 +90,73 @@ const SORT_SLUGS: Record<string, SortPresetConfig> = {
   },
 };
 
-/**
- * Normalizes a dynamic route slug safely.
- */
+export function generateStaticParams() {
+  return Object.keys(SORT_SLUGS).map((slug) => ({ slug }));
+}
+
 function normalizeSlug(rawSlug: string): string {
   return decodeURIComponent(rawSlug || "")
     .trim()
     .toLowerCase();
 }
 
-/**
- * Generates pagination-aware SEO metadata for preset video sort feeds.
- * Returns `noindex` metadata for unrecognized slugs before `notFound()` triggers.
- */
 export async function generateMetadata({
   params,
-  searchParams,
 }: DynamicVideosPageProps): Promise<Metadata> {
-  const [{ slug }, { page }] = await Promise.all([params, searchParams]);
+  const { slug } = await params;
   const normalizedSlug = normalizeSlug(slug);
-  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
-
   const preset = SORT_SLUGS[normalizedSlug];
 
   if (!preset) {
     return constructMetadata({
-      title: "Page Not Found",
-      description: `The requested video feed could not be found on ${SITE_CONFIG.name}.`,
+      title: "Redirecting...",
+      description: `Redirecting to ${SITE_CONFIG.name}.`,
       path: `/videos/${normalizedSlug}`,
       noIndex: true,
     });
   }
 
-  const basePath = `/videos/${normalizedSlug}`;
-
   return constructMetadata({
-    title:
-      currentPage > 1
-        ? `${preset.title} - Page ${currentPage}`
-        : `${preset.title} | HD & 4K Streams`,
+    title: `${preset.title} | HD & 4K Streams`,
     description: preset.description,
-    path: currentPage > 1 ? `${basePath}?page=${currentPage}` : basePath,
+    path: `/videos/${normalizedSlug}`,
     keywords: preset.keywords,
   });
 }
 
-/**
- * Async Server Component that fetches sorted videos inside a Suspense boundary.
- */
-async function FilteredVideosContent({
-  preset,
-  currentPage,
-}: {
-  preset: SortPresetConfig;
-  currentPage: number;
-}) {
+export default async function DynamicVideosPage({
+  params,
+}: DynamicVideosPageProps) {
+  const { slug } = await params;
+  const normalizedSlug = normalizeSlug(slug);
+
+  if (normalizedSlug === "most-viewed") {
+    redirect("/most-viewed");
+  }
+
+  const preset = SORT_SLUGS[normalizedSlug];
+  if (!preset || normalizedSlug === "latest") {
+    redirect("/");
+  }
+
   const videoResponse = await getGridVideos({
     limit: itemsPerPage,
-    page: currentPage,
+    page: 1,
     sortBy: preset.sortBy,
   });
 
-  return (
-    <VideoListingClient
-      initialVideoResponse={videoResponse}
-      headerTitle={preset.title}
-    />
-  );
-}
-
-/**
- * Dynamic Videos Listing Page (Server Component)
- * Renders preset sorted video feeds (e.g., /videos/trending, /videos/most-viewed),
- * injects CollectionPage JSON-LD structured data, and streams results via Suspense.
- */
-export default async function DynamicVideosPage({
-  params,
-  searchParams,
-}: DynamicVideosPageProps) {
-  const [{ slug }, { page }] = await Promise.all([params, searchParams]);
-  const normalizedSlug = normalizeSlug(slug);
-  const preset = SORT_SLUGS[normalizedSlug];
-
-  // Immediately return 404 if the slug does not match an allowed sort preset
-  if (!preset) {
-    notFound();
-  }
-
-  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
-  const basePath = `/videos/${normalizedSlug}`;
-  const pageUrl =
-    currentPage > 1
-      ? `${SITE_CONFIG.url}${basePath}?page=${currentPage}`
-      : `${SITE_CONFIG.url}${basePath}`;
+  const pageUrl = `${SITE_CONFIG.url}/videos/${normalizedSlug}`;
 
   const collectionJsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name:
-      currentPage > 1
-        ? `${preset.title} - Page ${currentPage} | ${SITE_CONFIG.name}`
-        : `${preset.title} | ${SITE_CONFIG.name}`,
+    name: `${preset.title} | ${SITE_CONFIG.name}`,
     url: pageUrl,
     description: preset.description,
   };
 
   return (
     <div className="pt-4">
-      {/* Inject sanitized JSON-LD structured data (escape '<' to prevent script-breakout XSS) */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -218,19 +164,10 @@ export default async function DynamicVideosPage({
         }}
       />
 
-      {/* Stream sorted video grid with skeleton fallback */}
-      <Suspense
-        key={`videos-${normalizedSlug}-page-${currentPage}`}
-        fallback={
-          <VideoGridSkeleton
-            count={itemsPerPage}
-            showTitle={true}
-            showCategoryRow={false}
-          />
-        }
-      >
-        <FilteredVideosContent preset={preset} currentPage={currentPage} />
-      </Suspense>
+      <VideoListingClient
+        initialVideoResponse={videoResponse}
+        headerTitle={preset.title}
+      />
     </div>
   );
 }

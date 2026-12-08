@@ -87,8 +87,52 @@ const fetchGridModelsFromDB = async (
   const { limit, page, letter, gender, sortBy } = options;
   const skip = (page - 1) * limit;
 
-  // Use `$ne: false` so legacy model documents missing `isActive` remain visible
+  // 1. Aggregate published video counts per model first to guarantee videoCount >= 1
+  const topPersonStats = await Media.aggregate([
+    {
+      $match: {
+        status: "published",
+        isDeleted: false,
+      },
+    },
+    { $unwind: "$persons" },
+    {
+      $group: {
+        _id: "$persons",
+        videoCount: { $sum: 1 },
+      },
+    },
+    {
+      $match: {
+        videoCount: { $gte: 1 },
+      },
+    },
+  ]).option({ maxTimeMS: 2500 });
+
+  if (!topPersonStats.length) {
+    return {
+      models: [],
+      currentPage: page,
+      totalPages: 0,
+      totalVideos: 0,
+      limit,
+    };
+  }
+
+  const statsMap = new Map<string, number>();
+  const validPersonIds: Types.ObjectId[] = [];
+
+  topPersonStats.forEach((item) => {
+    if (item._id) {
+      const idStr = item._id.toString();
+      statsMap.set(idStr, item.videoCount);
+      validPersonIds.push(new Types.ObjectId(idStr));
+    }
+  });
+
+  // 2. Filter only among active models that have at least one published video
   const personQuery: Record<string, unknown> = {
+    _id: { $in: validPersonIds },
     isDeleted: false,
     status: "active",
     isActive: { $ne: false },
@@ -104,37 +148,12 @@ const fetchGridModelsFromDB = async (
     }
   }
 
-  // 1. Sort by total published video count
+  // 3. Sort by total published video count
   if (sortBy === "videoCount") {
-    const [topPersonStats, allPersons] = await Promise.all([
-      Media.aggregate([
-        {
-          $match: {
-            status: "published",
-            isDeleted: false,
-          },
-        },
-        { $unwind: "$persons" },
-        {
-          $group: {
-            _id: "$persons",
-            videoCount: { $sum: 1 },
-          },
-        },
-      ]).option({ maxTimeMS: 2500 }),
-      Person.find(personQuery)
-        .maxTimeMS(2000)
-        .select("_id name slug media isFeatured isTrending priority")
-        .lean(),
-    ]);
-
-    const statsMap = new Map<string, number>();
-
-    topPersonStats.forEach((item) => {
-      if (item._id) {
-        statsMap.set(item._id.toString(), item.videoCount);
-      }
-    });
+    const allPersons = await Person.find(personQuery)
+      .maxTimeMS(2000)
+      .select("_id name slug media isFeatured isTrending priority")
+      .lean();
 
     const formattedAll = allPersons.map((person) => {
       const pIdStr = person._id.toString();
@@ -154,7 +173,7 @@ const fetchGridModelsFromDB = async (
       };
     });
 
-    // Sort by video count descending, with priority and alphabetical name as tie-breakers
+    // Sort by video count descending, using priority and alphabetical name as tie-breakers
     formattedAll.sort((a, b) => {
       if (b.card.videoCount !== a.card.videoCount) {
         return b.card.videoCount - a.card.videoCount;
@@ -177,7 +196,7 @@ const fetchGridModelsFromDB = async (
     };
   }
 
-  // 2. Standard sorting (Priority, Name, CreatedAt)
+  // 4. Standard sorting (Priority, Name, CreatedAt)
   let sortOption: Record<string, 1 | -1> = { priority: -1, name: 1 };
   if (sortBy === "name") sortOption = { name: 1 };
   if (sortBy === "createdAt") sortOption = { createdAt: -1 };
@@ -202,36 +221,6 @@ const fetchGridModelsFromDB = async (
       limit,
     };
   }
-
-  const personObjectIds = persons.map(
-    (person) => new Types.ObjectId(person._id.toString()),
-  );
-
-  const mediaStats = await Media.aggregate([
-    {
-      $match: {
-        persons: { $in: personObjectIds },
-        status: "published",
-        isDeleted: false,
-      },
-    },
-    { $unwind: "$persons" },
-    { $match: { persons: { $in: personObjectIds } } },
-    {
-      $group: {
-        _id: "$persons",
-        videoCount: { $sum: 1 },
-      },
-    },
-  ]).option({ maxTimeMS: 2500 });
-
-  const statsMap = new Map<string, number>();
-
-  mediaStats.forEach((item) => {
-    if (item._id) {
-      statsMap.set(item._id.toString(), item.videoCount);
-    }
-  });
 
   const formattedModels: IModelCard[] = persons.map((person) => {
     const pIdStr = person._id.toString();

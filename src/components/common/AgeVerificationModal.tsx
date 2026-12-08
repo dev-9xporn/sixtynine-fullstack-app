@@ -20,11 +20,8 @@ const EXEMPT_LEGAL_PATHS = new Set([
 ]);
 
 const BOT_UA_PATTERN =
-  /bot|googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|facebot|ia_archiver/i;
+  /bot|googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|facebot|ia_archiver|google-inspectiontool|adsbot|mediapartners/i;
 
-/**
- * Subscribes to cross-tab `storage` events and same-tab verification updates.
- */
 function subscribe(callback: () => void) {
   window.addEventListener("storage", callback);
   window.addEventListener(STORAGE_EVENT, callback);
@@ -35,36 +32,35 @@ function subscribe(callback: () => void) {
 }
 
 /**
- * Reads client verification state safely, bypassing search engine crawlers
- * so full-page overlays never obstruct indexing.
+ * Checks whether the current client is an automated search crawler/headless renderer
+ * or a human visitor who hasn't verified their age yet.
  */
 function getClientSnapshot(): boolean {
-  if (
-    typeof navigator !== "undefined" &&
-    BOT_UA_PATTERN.test(navigator.userAgent)
-  ) {
-    return false;
+  if (typeof navigator !== "undefined") {
+    // Bypass automated headless renderers (e.g. Googlebot WRS, Inspection Tool) & crawlers
+    if (
+      navigator.webdriver === true ||
+      BOT_UA_PATTERN.test(navigator.userAgent)
+    ) {
+      return false;
+    }
   }
 
   try {
     return localStorage.getItem(STORAGE_KEY) !== "true";
   } catch {
+    // In strict privacy/incognito browsers where localStorage throws, show modal to humans
     return true;
   }
 }
 
 /**
- * Keeps initial server render closed to prevent SSR hydration mismatches.
+ * Keeps initial SSR HTML clean so search crawlers index the full page immediately.
  */
 function getServerSnapshot(): boolean {
   return false;
 }
 
-/**
- * 18+ Age Verification Gate Modal
- * Blocks access until the visitor confirms legal age of majority, while allowing
- * search crawlers and direct access to Terms of Service / compliance pages.
- */
 export function AgeVerificationModal() {
   const pathname = usePathname();
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
@@ -79,6 +75,9 @@ export function AgeVerificationModal() {
   const isOpen = isUnverified && !isExemptRoute;
 
   useEffect(() => {
+    // Remove pre-hydration class once React has mounted the modal state
+    document.documentElement.classList.remove("age-gate-pending");
+
     if (!isOpen) return;
 
     const previousOverflow = document.body.style.overflow;
@@ -96,6 +95,7 @@ export function AgeVerificationModal() {
     } catch {
       // Ignore storage errors in strict private browsing modes
     }
+    document.documentElement.classList.remove("age-gate-pending");
     window.dispatchEvent(new Event(STORAGE_EVENT));
   };
 
@@ -107,6 +107,7 @@ export function AgeVerificationModal() {
 
   return (
     <div
+      data-age-gate="true"
       role="dialog"
       aria-modal="true"
       aria-labelledby="age-gate-title"

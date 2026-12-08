@@ -53,6 +53,9 @@ export function ModelsGridSection({
   const filterTarget =
     selectedLetter.toUpperCase() !== "ALL" ? selectedLetter : "";
 
+  const normalizedGender = (selectedGender || "all").trim().toLowerCase();
+  const isAllGender = !normalizedGender || normalizedGender === "all";
+
   return (
     <div className="space-y-6">
       {/* Page Header with Gender Filter Controls */}
@@ -67,9 +70,9 @@ export function ModelsGridSection({
             <Button
               type="button"
               size="sm"
-              aria-pressed={!selectedGender}
-              variant={!selectedGender ? "default" : "outline"}
-              onClick={() => onGenderSelect("")}
+              aria-pressed={isAllGender}
+              variant={isAllGender ? "default" : "outline"}
+              onClick={() => onGenderSelect("all")}
               className="h-8 cursor-pointer px-3 text-xs font-semibold"
             >
               All
@@ -77,8 +80,8 @@ export function ModelsGridSection({
             <Button
               type="button"
               size="sm"
-              aria-pressed={selectedGender === "male"}
-              variant={selectedGender === "male" ? "default" : "outline"}
+              aria-pressed={normalizedGender === "male"}
+              variant={normalizedGender === "male" ? "default" : "outline"}
               onClick={() => onGenderSelect("male")}
               className="h-8 cursor-pointer px-3 text-xs font-semibold"
             >
@@ -87,8 +90,8 @@ export function ModelsGridSection({
             <Button
               type="button"
               size="sm"
-              aria-pressed={selectedGender === "female"}
-              variant={selectedGender === "female" ? "default" : "outline"}
+              aria-pressed={normalizedGender === "female"}
+              variant={normalizedGender === "female" ? "default" : "outline"}
               onClick={() => onGenderSelect("female")}
               className="h-8 cursor-pointer px-3 text-xs font-semibold"
             >

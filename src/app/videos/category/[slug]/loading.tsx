@@ -8,8 +8,8 @@ export default function CategoryVideosLoading() {
       <PageWrapper>
         <VideoGridSkeleton
           count={PAGINATION_CONFIG.CATEGORY_VIDEOS_LIMIT}
-          showTitle={true}
-          showCategoryRow={false}
+          showTitle={false}
+          showCategoryRow={true}
         />
       </PageWrapper>
     </div>

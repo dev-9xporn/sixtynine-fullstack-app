@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { StudioGridSection } from "@/components/studios/StudioGridSection";
 import { StudioDirectorySkeleton } from "@/components/skeletons/StudioDirectorySkeleton";
 import type { GridPaginatedStudiosResponse } from "@/types/studio.type";
@@ -12,9 +12,15 @@ interface StudioGridContentProps {
   currentPage?: number;
 }
 
+function encodeLetterSlug(letter: string): string {
+  const normalized = letter.trim().toUpperCase();
+  if (normalized === "#") return "hash";
+  return normalized.toLowerCase();
+}
+
 /**
- * Client directory shell managing alphabetical filtering and URL pagination state
- * for the studios directory.
+ * Client directory shell managing alphabetical filtering and clean path pagination
+ * for the studios directory (100% ISR compatible, zero searchParams).
  */
 export function StudioGridContent({
   studiosPromise,
@@ -22,49 +28,34 @@ export function StudioGridContent({
   currentPage = 1,
 }: StudioGridContentProps) {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
   // Handle alphabetical filter selection
   const handleLetterSelect = (letter: string) => {
-    const params = new URLSearchParams(searchParams.toString());
     const normalized = letter.trim().toUpperCase();
 
     if (normalized === "ALL") {
-      params.delete("letter");
+      router.push("/studios");
     } else {
-      params.set("letter", normalized);
+      router.push(`/studios/browse/${encodeLetterSlug(normalized)}/1`);
     }
-
-    params.delete("page");
-    const queryString = params.toString();
-    router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-      scroll: false,
-    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // Handle pagination page change
   const handlePageChange = (page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
+    const normalized = selectedLetter.trim().toUpperCase();
 
-    if (page <= 1) {
-      params.delete("page");
+    if (normalized === "ALL" && page <= 1) {
+      router.push("/studios");
     } else {
-      params.set("page", page.toString());
+      router.push(`/studios/browse/${encodeLetterSlug(normalized)}/${Math.max(1, page)}`);
     }
-
-    const queryString = params.toString();
-    router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-      scroll: false,
-    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
     <div className="space-y-8">
       <Suspense
-        // Key includes letter and page so any filter or page change triggers the skeleton loader
         key={`studios-${selectedLetter}-${currentPage}`}
         fallback={<StudioDirectorySkeleton showAlphabetFilter count={12} />}
       >

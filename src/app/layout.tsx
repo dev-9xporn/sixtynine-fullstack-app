@@ -107,7 +107,27 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body
         className={`${inter.className} ${inter.variable} min-h-screen flex flex-col antialiased`}
       >
-      <NextTopLoader
+        {/* Instant Age-Gate Pre-Hydration Script (Prevents Home Page Flash for Humans, Safe for Bots) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var exempt = ['/terms', '/privacy', '/dmca', '/2257', '/disclaimer', '/contact'];
+                  if (exempt.indexOf(window.location.pathname) !== -1) return;
+                  var isBot = navigator.webdriver === true || /bot|googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|facebot|ia_archiver|google-inspectiontool|adsbot|mediapartners/i.test(navigator.userAgent);
+                  if (!isBot && localStorage.getItem('age_verified_18_plus') !== 'true') {
+                    document.documentElement.classList.add('age-gate-pending');
+                  }
+                } catch (e) {
+                  document.documentElement.classList.add('age-gate-pending');
+                }
+              })();
+            `,
+          }}
+        />
+
+        <NextTopLoader
           color="#e41b68"
           initialPosition={0.08}
           crawlSpeed={200}

@@ -1,6 +1,8 @@
+import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Category } from "@/models/category.model";
 import { Playlist } from "@/models/playlist.model";
+import { Media } from "@/models/media.model";
 
 export interface SitemapTaxonomyItem {
   slug: string;
@@ -8,14 +10,40 @@ export interface SitemapTaxonomyItem {
 }
 
 /**
- * Fetches all active, indexable category slugs for XML sitemap generation.
+ * Fetches all active, indexable category slugs that contain at least one
+ * published video to prevent thin-content archive pages in the sitemap.
  */
 export async function getAllCategoriesForSitemap(): Promise<
   SitemapTaxonomyItem[]
 > {
   await connectDB();
 
+  const categoryStats = await Media.aggregate([
+    {
+      $match: {
+        status: "published",
+        isDeleted: false,
+        isApproved: { $ne: false },
+      },
+    },
+    { $unwind: "$categories" },
+    {
+      $group: {
+        _id: "$categories",
+        count: { $sum: 1 },
+      },
+    },
+    { $match: { count: { $gte: 1 } } },
+  ]).option({ maxTimeMS: 5000 });
+
+  const validCategoryIds = categoryStats
+    .map((item) => item._id)
+    .filter((id): id is Types.ObjectId => Boolean(id));
+
+  if (!validCategoryIds.length) return [];
+
   const categories = await Category.find({
+    _id: { $in: validCategoryIds },
     isActive: { $ne: false },
     isDeleted: { $ne: true },
     "seo.isNoIndex": { $ne: true },
@@ -33,14 +61,40 @@ export async function getAllCategoriesForSitemap(): Promise<
 }
 
 /**
- * Fetches all active, public, indexable studio slugs for XML sitemap generation.
+ * Fetches all active, public, indexable studio slugs that contain at least one
+ * published video to prevent thin-content channel pages in the sitemap.
  */
 export async function getAllStudiosForSitemap(): Promise<
   SitemapTaxonomyItem[]
 > {
   await connectDB();
 
+  const studioStats = await Media.aggregate([
+    {
+      $match: {
+        status: "published",
+        isDeleted: false,
+        isApproved: { $ne: false },
+      },
+    },
+    { $unwind: "$playlists" },
+    {
+      $group: {
+        _id: "$playlists",
+        count: { $sum: 1 },
+      },
+    },
+    { $match: { count: { $gte: 1 } } },
+  ]).option({ maxTimeMS: 5000 });
+
+  const validStudioIds = studioStats
+    .map((item) => item._id)
+    .filter((id): id is Types.ObjectId => Boolean(id));
+
+  if (!validStudioIds.length) return [];
+
   const studios = await Playlist.find({
+    _id: { $in: validStudioIds },
     isActive: { $ne: false },
     isDeleted: false,
     status: "active",

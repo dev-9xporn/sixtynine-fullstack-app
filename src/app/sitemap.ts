@@ -9,15 +9,16 @@ import {
 } from "@/lib/sitemap";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 
+/** Force dynamic rendering and revalidate sitemap segments every hour. */
 export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
 const BASE_URL = SITE_CONFIG.url.replace(/\/+$/, "");
 const URLS_PER_SITEMAP = 5000;
 
+/** Canonical preset video feed slugs under `/videos/[slug]`. */
 const PRESET_VIDEO_FEEDS = [
   "trending",
-  "most-viewed",
   "most-liked",
   "latest",
   "longest",
@@ -25,6 +26,9 @@ const PRESET_VIDEO_FEEDS = [
   "oldest",
 ] as const;
 
+/**
+ * Resolves a relative asset path or external URL into an absolute HTTPS URL.
+ */
 function toAbsoluteUrl(url: string | null | undefined): string {
   const cleaned = url?.trim();
   if (!cleaned) {
@@ -36,6 +40,9 @@ function toAbsoluteUrl(url: string | null | undefined): string {
   return `${BASE_URL}${cleaned.startsWith("/") ? "" : "/"}${cleaned}`;
 }
 
+/**
+ * Builds core static and canonical top-level directory routes for the static sitemap chunk.
+ */
 function getBaseStaticRoutes(now: Date): MetadataRoute.Sitemap {
   return [
     {
@@ -43,6 +50,12 @@ function getBaseStaticRoutes(now: Date): MetadataRoute.Sitemap {
       lastModified: now,
       changeFrequency: "hourly",
       priority: 1.0,
+    },
+    {
+      url: `${BASE_URL}/most-viewed`,
+      lastModified: now,
+      changeFrequency: "hourly",
+      priority: 0.9,
     },
     {
       url: `${BASE_URL}/categories`,
@@ -71,6 +84,10 @@ function getBaseStaticRoutes(now: Date): MetadataRoute.Sitemap {
   ];
 }
 
+/**
+ * Generates partitioned sitemap IDs (`static`, `models-N`, `videos-N`)
+ * to keep each XML file under 5,000 URLs for fast search engine crawling.
+ */
 export async function generateSitemaps() {
   try {
     const [totalVideos, totalModels] = await Promise.all([
@@ -101,12 +118,16 @@ export async function generateSitemaps() {
   }
 }
 
+/**
+ * Generates XML sitemap entries for the requested sitemap partition ID.
+ */
 export default async function sitemap(props: {
   id: Promise<string> | string;
 }): Promise<MetadataRoute.Sitemap> {
   const resolvedId = String(await props.id);
   const now = new Date();
 
+  // 1. Static routes + active categories and studios
   if (resolvedId === "static") {
     const baseRoutes = getBaseStaticRoutes(now);
     try {
@@ -139,6 +160,7 @@ export default async function sitemap(props: {
     }
   }
 
+  // 2. Paginated model profile entries with image extensions
   if (resolvedId.startsWith("models-")) {
     const pageIndex = Number(resolvedId.replace("models-", ""));
     if (!Number.isInteger(pageIndex) || pageIndex < 0) return [];
@@ -163,6 +185,7 @@ export default async function sitemap(props: {
     }
   }
 
+  // 3. Paginated video watch entries with Google Video Sitemap metadata
   if (resolvedId.startsWith("videos-")) {
     const pageIndex = Number(resolvedId.replace("videos-", ""));
     if (!Number.isInteger(pageIndex) || pageIndex < 0) return [];

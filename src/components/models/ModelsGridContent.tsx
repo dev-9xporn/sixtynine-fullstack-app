@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ModelsGridSection } from "@/components/models/ModelsGridSection";
 import { ModelDirectorySkeleton } from "@/components/skeletons/ModelDirectorySkeleton";
 import type { GridPaginatedModelsResponse } from "@/types/model.types";
@@ -14,8 +14,33 @@ interface ModelsGridContentProps {
 }
 
 /**
- * Client directory shell managing alphabetical filtering, gender filtering,
- * and URL pagination state for the models directory.
+ * Encodes an alphabet filter character into a URL-safe route segment (maps "#" to "hash").
+ */
+function encodeLetterSlug(letter: string): string {
+  const normalized = letter.trim().toUpperCase();
+  if (normalized === "#") return "hash";
+  return normalized.toLowerCase();
+}
+
+/**
+ * Builds the canonical directory path (`/models`) for default filters on page 1,
+ * or the parameterized `/models/browse/[gender]/[letter]/[page]` route otherwise.
+ */
+function buildModelsPath(gender: string, letter: string, page: number): string {
+  const normGender = (gender || "all").trim().toLowerCase() || "all";
+  const normLetter = (letter || "ALL").trim().toUpperCase() || "ALL";
+  const safePage = Math.max(1, page);
+
+  if (normGender === "all" && normLetter === "ALL" && safePage === 1) {
+    return "/models";
+  }
+
+  return `/models/browse/${normGender}/${encodeLetterSlug(normLetter)}/${safePage}`;
+}
+
+/**
+ * Client container managing filter/pagination navigation and Suspense streaming
+ * for the models directory grid.
  */
 export function ModelsGridContent({
   modelsPromise,
@@ -24,69 +49,29 @@ export function ModelsGridContent({
   currentPage = 1,
 }: ModelsGridContentProps) {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
 
-  // Handle alphabetical filter selection
+  // Default to "all" when selectedGender is empty so the "All" button stays active
+  const activeGender = (selectedGender || "all").trim().toLowerCase() || "all";
+
   const handleLetterSelect = (letter: string) => {
-    const params = new URLSearchParams(searchParams.toString());
-    const normalized = letter.trim().toUpperCase();
-
-    if (normalized === "ALL") {
-      params.delete("letter");
-    } else {
-      params.set("letter", normalized);
-    }
-
-    params.delete("page");
-    const queryString = params.toString();
-    router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-      scroll: false,
-    });
+    router.push(buildModelsPath(activeGender, letter, 1));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Handle gender filter selection (male / female / all)
   const handleGenderSelect = (gender: string) => {
-    const params = new URLSearchParams(searchParams.toString());
-    const normalized = gender.trim().toLowerCase();
-
-    if (!normalized || normalized === "all") {
-      params.delete("gender");
-    } else {
-      params.set("gender", normalized);
-    }
-
-    params.delete("page");
-    const queryString = params.toString();
-    router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-      scroll: false,
-    });
+    router.push(buildModelsPath(gender, selectedLetter, 1));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Handle pagination page change
   const handlePageChange = (page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-
-    if (page <= 1) {
-      params.delete("page");
-    } else {
-      params.set("page", page.toString());
-    }
-
-    const queryString = params.toString();
-    router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-      scroll: false,
-    });
+    router.push(buildModelsPath(activeGender, selectedLetter, page));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
     <div className="space-y-8">
       <Suspense
-        // Key includes gender, letter, and page so any filter or page change triggers the skeleton loader
-        key={`models-${selectedGender || "all"}-${selectedLetter}-${currentPage}`}
+        key={`models-${activeGender}-${selectedLetter}-${currentPage}`}
         fallback={
           <ModelDirectorySkeleton
             showGenderFilter
@@ -98,7 +83,7 @@ export function ModelsGridContent({
         <ModelsGridSection
           modelsPromise={modelsPromise}
           selectedLetter={selectedLetter}
-          selectedGender={selectedGender}
+          selectedGender={activeGender}
           onLetterSelect={handleLetterSelect}
           onGenderSelect={handleGenderSelect}
           onPageChange={handlePageChange}

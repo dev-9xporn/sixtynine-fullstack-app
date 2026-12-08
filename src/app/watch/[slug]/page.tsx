@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import InteractiveVideoPlayer from "@/components/player/InteractiveVideoPlayer";
 import { UpNextSidebar } from "@/components/video/UpNextSidebar";
 import { VideoDetailsMetaSection } from "@/components/video/VideoDetailsMetaSection";
-import { VideoGridSection } from "@/components/video/VideoGridSection";
 import { PageWrapper } from "@/components/common/PageWrapper";
 import { VideoSchema } from "@/components/seo/VideoSchema";
 import { EntityPageViewTracker } from "@/components/analytics/EntityPageViewTracker";
@@ -12,7 +11,6 @@ import {
   VideoMetaSkeleton,
   UpNextSidebarSkeleton,
 } from "@/components/skeletons/WatchVideoSkeleton";
-import { VideoGridSkeleton } from "@/components/skeletons/VideoGridSkeleton";
 import { getVideoDetails } from "@/services/videoDetails.service";
 import { getGridVideos, VideoSortBy } from "@/services/video.service";
 import type { GridPaginatedVideosResponse } from "@/types/video.types";
@@ -20,6 +18,7 @@ import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 import { constructMetadata } from "@/utils/seo";
 
+/** Enable Incremental Static Regeneration (ISR) with a 300-second revalidation window. */
 export const revalidate = 300;
 
 interface PageProps {
@@ -29,7 +28,7 @@ interface PageProps {
 const WATCH_ROUTE_PREFIX = "/watch";
 
 /**
- * Normalizes a video route slug safely for consistent cache hits.
+ * Normalizes a video route slug safely for consistent cache keys and lookups.
  */
 function normalizeSlug(rawSlug: string): string {
   return decodeURIComponent(rawSlug || "")
@@ -38,8 +37,8 @@ function normalizeSlug(rawSlug: string): string {
 }
 
 /**
- * Builds a clean, non-empty SEO description with a smart fallback
- * when a video document has an empty description field.
+ * Resolves a clean SEO description using custom meta description, raw description,
+ * or a structured fallback built from video metadata.
  */
 function resolveVideoDescription(
   media: NonNullable<Awaited<ReturnType<typeof getVideoDetails>>>,
@@ -118,6 +117,8 @@ export async function generateMetadata({
 
 /**
  * Video Watch Page (ISR-enabled Server Component)
+ * Renders the video player, metadata section, VideoObject JSON-LD schema,
+ * page-view tracker, and a category/studio-prioritized sidebar list.
  */
 export default async function WatchVideoPage({ params }: PageProps) {
   const { slug } = await params;
@@ -128,40 +129,42 @@ export default async function WatchVideoPage({ params }: PageProps) {
   const media = await getVideoDetails(normalizedSlug);
   if (!media) notFound();
 
-  const primaryCategorySlug = media.category?.[0]?.slug;
-  const primaryCategoryName = media.category?.[0]?.name;
+  const primaryCategory = media.category?.[0];
+  const primaryStudio = media.studios?.[0];
 
-  const primaryPersonSlug = media.models?.[0]?.slug;
-  const primaryPersonName = media.models?.[0]?.name;
-
+  // Prioritize category-matched videos, fall back to studio/brand videos, then general popular videos
   const sidebarVideosPromise: Promise<GridPaginatedVideosResponse> =
-    getGridVideos({
-      excludeId: media.id,
-      personSlug: primaryPersonSlug,
-      limit: PAGINATION_CONFIG.WATCH_SIDEBAR_LIMIT,
-      sortBy: VideoSortBy.LATEST,
-    });
-
-  const bottomVideosPromise: Promise<GridPaginatedVideosResponse> =
-    getGridVideos({
-      excludeId: media.id,
-      categorySlug: primaryCategorySlug,
-      limit: PAGINATION_CONFIG.WATCH_BOTTOM_GRID_LIMIT,
-      sortBy: VideoSortBy.MOST_VIEWED,
-    });
+    primaryCategory?.slug
+      ? getGridVideos({
+          excludeId: media.id,
+          categorySlug: primaryCategory.slug,
+          limit: PAGINATION_CONFIG.WATCH_SIDEBAR_LIMIT,
+          sortBy: VideoSortBy.MOST_VIEWED,
+        })
+      : primaryStudio?.slug
+        ? getGridVideos({
+            excludeId: media.id,
+            playlistSlug: primaryStudio.slug,
+            limit: PAGINATION_CONFIG.WATCH_SIDEBAR_LIMIT,
+            sortBy: VideoSortBy.LATEST,
+          })
+        : getGridVideos({
+            excludeId: media.id,
+            limit: PAGINATION_CONFIG.WATCH_SIDEBAR_LIMIT,
+            sortBy: VideoSortBy.MOST_VIEWED,
+          });
 
   const canonicalPath =
     media.seo?.canonicalUrl?.trim() || `${WATCH_ROUTE_PREFIX}/${media.slug}`;
   const pageUrl = `${SITE_CONFIG.url}${canonicalPath}`;
-  const primaryStudio = media.studios?.[0];
   const resolvedDescription = resolveVideoDescription(media);
 
   return (
     <PageWrapper>
-      {/* Record media page view after verifying the video exists */}
+      {/* Record media watch page view */}
       <EntityPageViewTracker targetType="media" targetSlug={media.slug} />
 
-      {/* Inject Google VideoObject JSON-LD structured data */}
+      {/* Inject VideoObject JSON-LD structured data */}
       <VideoSchema
         title={media.title}
         description={resolvedDescription}
@@ -187,13 +190,16 @@ export default async function WatchVideoPage({ params }: PageProps) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
         {/* Left Column: Video Player & Metadata */}
         <div className="lg:col-span-2 space-y-4 min-w-0">
-          <div className="w-full aspect-video rounded-xl overflow-hidden shadow-2xl bg-white dark:bg-black border border-zinc-200 dark:border-zinc-800">
-            <InteractiveVideoPlayer
-              videoId={media.videoId}
-              mediaId={media.id}
-              posterUrl={media.thumbnailUrl || ""}
-              className="w-full h-full object-cover"
-            />
+          {/* Reserve 16:9 aspect area upfront so layout does not shift while player mounts */}
+          <div className="relative w-full aspect-video min-h-52.5 sm:min-h-90 rounded-xl overflow-hidden shadow-2xl bg-black border border-zinc-200 dark:border-zinc-800">
+            <div className="absolute inset-0 w-full h-full">
+              <InteractiveVideoPlayer
+                videoId={media.videoId}
+                mediaId={media.id}
+                posterUrl={media.thumbnailUrl || ""}
+                className="w-full h-full object-cover"
+              />
+            </div>
           </div>
 
           <Suspense fallback={<VideoMetaSkeleton />}>
@@ -201,124 +207,74 @@ export default async function WatchVideoPage({ params }: PageProps) {
           </Suspense>
         </div>
 
-        {/* Right Column: Model-First Sidebar Recommendations */}
+        {/* Right Column: Category / Brand Sidebar Recommendations */}
         <div className="w-full lg:col-span-1 space-y-4 min-w-0 pt-2 lg:pt-0">
           <Suspense fallback={<UpNextSidebarSkeleton count={6} />}>
             <SidebarContent
               sidebarVideosPromise={sidebarVideosPromise}
               currentVideoId={media.id}
-              modelName={primaryPersonName}
+              categoryName={primaryCategory?.name}
+              studioName={primaryStudio?.name}
+              studioSlug={primaryStudio?.slug}
             />
           </Suspense>
         </div>
-      </div>
-
-      {/* Bottom Section: Category-Based Related Video Grid */}
-      <div className="pt-6 sm:pt-8 border-t border-border/30 mt-6 sm:mt-8">
-        <Suspense
-          fallback={
-            <VideoGridSkeleton
-              showTitle={true}
-              titleWidth="w-48"
-              showCategoryRow={false}
-              count={8}
-            />
-          }
-        >
-          <BottomGridContent
-            bottomVideosPromise={bottomVideosPromise}
-            currentVideoId={media.id}
-            categorySlug={primaryCategorySlug}
-            categoryName={primaryCategoryName}
-          />
-        </Suspense>
       </div>
     </PageWrapper>
   );
 }
 
-// =========================================================================
-// HELPER COMPONENTS
-// =========================================================================
-
+/**
+ * Resolves sidebar recommendations with progressive fallbacks:
+ * category -> studio/brand -> site-wide most viewed.
+ */
 async function SidebarContent({
   sidebarVideosPromise,
   currentVideoId,
-  modelName,
+  categoryName,
+  studioName,
+  studioSlug,
 }: {
   sidebarVideosPromise: Promise<GridPaginatedVideosResponse>;
   currentVideoId: string;
-  modelName?: string;
+  categoryName?: string;
+  studioName?: string;
+  studioSlug?: string;
 }) {
   const data = await sidebarVideosPromise;
   let videos = data.videos || [];
+  let sidebarTitle = categoryName
+    ? `More in ${categoryName}`
+    : studioName
+      ? `More from ${studioName}`
+      : "Recommended Videos";
 
+  // Try studio videos if category has fewer than 3 items
+  if (videos.length < 3 && categoryName && studioSlug) {
+    const studioData = await getGridVideos({
+      excludeId: currentVideoId,
+      playlistSlug: studioSlug,
+      limit: PAGINATION_CONFIG.WATCH_SIDEBAR_LIMIT,
+      sortBy: VideoSortBy.LATEST,
+    });
+    if ((studioData.videos?.length || 0) >= 3) {
+      videos = studioData.videos;
+      sidebarTitle = `More from ${studioName}`;
+    }
+  }
+
+  // Fall back to global popular videos if still fewer than 3 items
   if (videos.length < 3) {
     const fallbackData = await getGridVideos({
       excludeId: currentVideoId,
-      limit: 6,
-      sortBy: VideoSortBy.LATEST,
+      limit: PAGINATION_CONFIG.WATCH_SIDEBAR_LIMIT,
+      sortBy: VideoSortBy.MOST_VIEWED,
     });
     videos = fallbackData.videos || [];
+    sidebarTitle = "Recommended Videos";
   }
 
   if (videos.length === 0) return null;
-
-  const sidebarTitle =
-    modelName && data.videos?.length
-      ? `More with ${modelName}`
-      : "Recommended Videos";
 
   return <UpNextSidebar videos={videos} title={sidebarTitle} />;
-}
-
-async function BottomGridContent({
-  bottomVideosPromise,
-  currentVideoId,
-  categorySlug,
-  categoryName,
-}: {
-  bottomVideosPromise: Promise<GridPaginatedVideosResponse>;
-  currentVideoId: string;
-  categorySlug?: string;
-  categoryName?: string;
-}) {
-  const data = await bottomVideosPromise;
-  let videos = data.videos || [];
-
-  if (videos.length < 4) {
-    const globalPopularData = await getGridVideos({
-      excludeId: currentVideoId,
-      sortBy: VideoSortBy.MOST_VIEWED,
-      limit: 8,
-    });
-    videos = globalPopularData.videos || [];
-  }
-
-  if (videos.length === 0) return null;
-
-  const bottomGridData: GridPaginatedVideosResponse = {
-    videos: videos.slice(0, 8),
-    currentPage: 1,
-    totalPages: 1,
-    totalVideos: videos.length,
-    limit: 8,
-  };
-
-  const dynamicTitle = categoryName
-    ? `More in ${categoryName}`
-    : "Related Videos";
-
-  const seeAllUrl = categorySlug
-    ? `/videos/category/${categorySlug}`
-    : "/videos/most-viewed";
-
-  return (
-    <VideoGridSection
-      headerTitle={dynamicTitle}
-      headerAs="h2"
-      gridVideos={bottomGridData}
-      seeAllUrl={seeAllUrl}
-    />
-  );
 }
