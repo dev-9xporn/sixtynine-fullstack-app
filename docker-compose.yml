@@ -101,8 +101,8 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - sixtynine-network
       - sixtynine-internal
+      - sixtynine-network
 
 volumes:
   caddy_data:
