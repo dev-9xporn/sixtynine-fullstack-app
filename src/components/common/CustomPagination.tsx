@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   Pagination,
@@ -24,11 +24,56 @@ interface CustomPaginationProps {
 const LINK_SIZE_CLASS =
   "h-8 min-w-8 px-2 text-xs sm:h-9 sm:min-w-9 sm:px-2.5 sm:text-sm";
 
+function resolveTotalPages({
+  totalPages,
+  totalItems,
+  itemsPerPage = 12,
+}: Pick<
+  CustomPaginationProps,
+  "totalPages" | "totalItems" | "itemsPerPage"
+>): number {
+  if (totalPages !== undefined) return totalPages;
+  if (totalItems !== undefined) {
+    return Math.ceil(totalItems / Math.max(1, itemsPerPage));
+  }
+  return 1;
+}
+
+function PaginationFallback({
+  currentPage,
+  totalPages: propTotalPages,
+  totalItems,
+  itemsPerPage = 12,
+}: Pick<
+  CustomPaginationProps,
+  "currentPage" | "totalPages" | "totalItems" | "itemsPerPage"
+>) {
+  const totalPages = resolveTotalPages({
+    totalPages: propTotalPages,
+    totalItems,
+    itemsPerPage,
+  });
+
+  if (totalPages <= 1) return null;
+
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+
+  return (
+    <div className="w-full max-w-full overflow-x-auto pt-4 sm:pt-6">
+      <div className="mx-auto flex h-8 w-max items-center gap-1 px-2 text-xs text-muted-foreground sm:h-9 sm:text-sm">
+        <span>
+          Page {safeCurrentPage} of {totalPages}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Responsive pagination component with real crawlable query URLs,
  * sliding neighbor window (3 on mobile, 5 on desktop), and edge ellipsis truncation.
  */
-export function CustomPagination({
+function CustomPaginationContent({
   currentPage,
   totalPages: propTotalPages,
   totalItems,
@@ -51,12 +96,11 @@ export function CustomPagination({
   }, []);
 
   // Calculate totalPages automatically when totalItems and itemsPerPage are provided
-  const totalPages =
-    propTotalPages !== undefined
-      ? propTotalPages
-      : totalItems !== undefined
-        ? Math.ceil(totalItems / itemsPerPage)
-        : 1;
+  const totalPages = resolveTotalPages({
+    totalPages: propTotalPages,
+    totalItems,
+    itemsPerPage,
+  });
 
   // Hide pagination entirely when there is 1 or fewer pages
   if (totalPages <= 1) return null;
@@ -216,5 +260,22 @@ export function CustomPagination({
         </PaginationContent>
       </Pagination>
     </div>
+  );
+}
+
+export function CustomPagination(props: CustomPaginationProps) {
+  return (
+    <Suspense
+      fallback={
+        <PaginationFallback
+          currentPage={props.currentPage}
+          totalPages={props.totalPages}
+          totalItems={props.totalItems}
+          itemsPerPage={props.itemsPerPage}
+        />
+      }
+    >
+      <CustomPaginationContent {...props} />
+    </Suspense>
   );
 }
