@@ -73,7 +73,7 @@ export async function toggleMediaLikeService(
   try {
     previousDoc = await MediaInteraction.findOneAndUpdate(filter, update, {
       upsert: true,
-      new: false,
+      returnDocument: "before",
       select: "isLiked",
     }).lean<{ isLiked?: boolean } | null>();
   } catch (err: unknown) {
@@ -84,7 +84,7 @@ export async function toggleMediaLikeService(
       (err as { code?: number }).code === 11000
     ) {
       previousDoc = await MediaInteraction.findOneAndUpdate(filter, update, {
-        new: false,
+        returnDocument: "before",
         select: "isLiked",
       }).lean<{ isLiked?: boolean } | null>();
     } else {
@@ -111,7 +111,7 @@ export async function toggleMediaLikeService(
       Media.findOneAndUpdate(
         mediaFilter,
         { $inc: { "likes.real": delta } },
-        { new: true, select: "slug", timestamps: false },
+        { returnDocument: "after", select: "slug", timestamps: false },
       ).lean<{ slug?: string } | null>(),
       Visitor.updateOne(visitorFilter, { $inc: { "stats.totalLikes": delta } }),
     ]);
