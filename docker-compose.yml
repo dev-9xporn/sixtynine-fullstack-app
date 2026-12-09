@@ -41,6 +41,7 @@ services:
         max-file: "3"
     networks:
       - sixtynine-internal
+      - sixtynine-network
 
   caddy:
     image: caddy:2-alpine
