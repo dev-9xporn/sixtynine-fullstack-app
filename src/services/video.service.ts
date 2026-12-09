@@ -166,7 +166,11 @@ const fetchGridVideosFromDB = async (
       const regex = new RegExp(escapeRegex(searchQuery), "i");
 
       const [matchedPersons, matchedPlaylists] = await Promise.all([
-        Person.find({ isDeleted: false, status: "active", name: { $regex: regex } })
+        Person.find({
+          isDeleted: false,
+          status: "active",
+          name: { $regex: regex },
+        })
           .select("_id")
           .limit(20)
           .lean(),
@@ -352,7 +356,25 @@ export async function getGridVideos(
   }
 
   try {
-    const result = await getCachedGridVideos(
+    const cacheKeyParts = [
+      "grid-videos-v3",
+      `cat:${categorySlug || "none"}`,
+      `per:${personSlug || "none"}`,
+      `pl:${playlistSlug || "none"}`,
+      `tag:${tagSlug || "none"}`,
+      `sel:${selectedType}:${selectedSlug || "none"}`,
+      `sort:${validSortBy}`,
+      `limit:${rawLimit}`,
+      `page:${rawPage}`,
+      `ex:${excludeId || "none"}`,
+    ];
+
+    const getCachedGrid = unstable_cache(fetchGridVideosFromDB, cacheKeyParts, {
+      revalidate: 60,
+      tags: [CACHE_TAGS.VIDEOS],
+    });
+
+    const result = await getCachedGrid(
       categorySlug,
       personSlug,
       playlistSlug,

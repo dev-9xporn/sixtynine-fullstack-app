@@ -14,11 +14,11 @@ import { cn } from "@/lib/utils";
 
 interface CustomPaginationProps {
   currentPage: number;
-  totalPages?: number; // Optional when totalItems is provided
-  totalItems?: number; // Total number of items available
-  itemsPerPage?: number; // Number of items per page (default: 12)
+  totalPages?: number;
+  totalItems?: number;
+  itemsPerPage?: number;
   onPageChange: (page: number) => void;
-  maxVisiblePages?: number; // Desktop middle window size (default: 5)
+  maxVisiblePages?: number;
 }
 
 const LINK_SIZE_CLASS =
@@ -37,6 +37,71 @@ function resolveTotalPages({
     return Math.ceil(totalItems / Math.max(1, itemsPerPage));
   }
   return 1;
+}
+
+/**
+ * Extracts the active page number directly from `/page/[n]` in the pathname
+ * so the active button updates immediately on route change even before props settle.
+ */
+function resolveActivePageFromPath(
+  pathname: string,
+  searchParams: URLSearchParams,
+  fallbackPage: number,
+): number {
+  const pathMatch = pathname.match(/\/page\/(\d+)(?:\/)?$/);
+  if (pathMatch) {
+    const parsed = Number.parseInt(pathMatch[1], 10);
+    if (Number.isFinite(parsed) && parsed >= 1) return parsed;
+  }
+
+  const queryPage = searchParams.get("page");
+  if (queryPage) {
+    const parsed = Number.parseInt(queryPage, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) return parsed;
+  }
+
+  return fallbackPage;
+}
+
+/**
+ * Builds clean SEO-friendly pagination URLs matching the app's path-based routes,
+ * falling back to `?page=N` only for query-driven pages like `/search`.
+ */
+function buildCleanPaginationHref(
+  pathname: string,
+  searchParams: URLSearchParams,
+  targetPage: number,
+): string {
+  // Query-based pages (e.g. /search?q=hd&page=2)
+  if (pathname === "/search") {
+    const params = new URLSearchParams(searchParams.toString());
+    if (targetPage <= 1) {
+      params.delete("page");
+    } else {
+      params.set("page", String(targetPage));
+    }
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  }
+
+  // Strip trailing `/page/[n]` to get the canonical base path
+  const basePath = pathname.replace(/\/page\/\d+(?:\/)?$/, "") || "/";
+
+  // Home or Latest videos feed (`/` <-> `/videos/latest/page/[n]`)
+  if (basePath === "/" || basePath === "/videos/latest") {
+    return targetPage <= 1 ? "/" : `/videos/latest/page/${targetPage}`;
+  }
+
+  // Most Viewed (` /most-viewed` <-> `/videos/most-viewed/page/[n]`)
+  if (basePath === "/most-viewed" || basePath === "/videos/most-viewed") {
+    return targetPage <= 1
+      ? "/most-viewed"
+      : `/videos/most-viewed/page/${targetPage}`;
+  }
+
+  // All other clean directory/archive routes (`/models`, `/studios`, `/models/[slug]`, `/videos/category/[slug]`, `/videos/[sort]`)
+  const cleanBase = basePath.replace(/\/+$/, "");
+  return targetPage <= 1 ? cleanBase : `${cleanBase}/page/${targetPage}`;
 }
 
 function PaginationFallback({
@@ -69,10 +134,6 @@ function PaginationFallback({
   );
 }
 
-/**
- * Responsive pagination component with real crawlable query URLs,
- * sliding neighbor window (3 on mobile, 5 on desktop), and edge ellipsis truncation.
- */
 function CustomPaginationContent({
   currentPage,
   totalPages: propTotalPages,
@@ -85,7 +146,6 @@ function CustomPaginationContent({
   const searchParams = useSearchParams();
   const [isCompactViewport, setIsCompactViewport] = useState(false);
 
-  // Track small viewports (< 640px) to use a tight 3-page neighbor window
   useEffect(() => {
     const mediaQuery = window.matchMedia("(max-width: 639px)");
     const updateViewport = () => setIsCompactViewport(mediaQuery.matches);
@@ -95,32 +155,26 @@ function CustomPaginationContent({
     return () => mediaQuery.removeEventListener("change", updateViewport);
   }, []);
 
-  // Calculate totalPages automatically when totalItems and itemsPerPage are provided
   const totalPages = resolveTotalPages({
     totalPages: propTotalPages,
     totalItems,
     itemsPerPage,
   });
 
-  // Hide pagination entirely when there is 1 or fewer pages
   if (totalPages <= 1) return null;
 
-  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const detectedPage = resolveActivePageFromPath(
+    pathname,
+    searchParams,
+    currentPage,
+  );
+  const safeCurrentPage = Math.min(Math.max(1, detectedPage), totalPages);
   const windowSize = isCompactViewport
     ? Math.min(maxVisiblePages, 3)
     : maxVisiblePages;
 
-  // Build real URL hrefs so crawlers and middle-click users get valid page links instead of "#"
-  const buildPageHref = (targetPage: number): string => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (targetPage <= 1) {
-      params.delete("page");
-    } else {
-      params.set("page", String(targetPage));
-    }
-    const query = params.toString();
-    return query ? `${pathname}?${query}` : pathname;
-  };
+  const buildPageHref = (targetPage: number): string =>
+    buildCleanPaginationHref(pathname, searchParams, targetPage);
 
   return (
     <div className="w-full max-w-full overflow-x-auto pt-4 sm:pt-6">
@@ -157,7 +211,6 @@ function CustomPaginationContent({
               startPage = Math.max(1, endPage - windowSize + 1);
             }
 
-            // 1. Render first page and leading ellipsis when window starts after page 2
             if (startPage > 1) {
               pages.push(
                 <PaginationItem key={1}>
@@ -186,7 +239,6 @@ function CustomPaginationContent({
               }
             }
 
-            // 2. Render active sliding window pages
             for (let i = startPage; i <= endPage; i++) {
               pages.push(
                 <PaginationItem key={i}>
@@ -205,7 +257,6 @@ function CustomPaginationContent({
               );
             }
 
-            // 3. Render trailing ellipsis and last page when window ends before totalPages - 1
             if (endPage < totalPages) {
               if (endPage < totalPages - 1) {
                 pages.push(

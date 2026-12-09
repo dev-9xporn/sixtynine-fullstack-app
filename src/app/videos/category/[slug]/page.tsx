@@ -10,7 +10,6 @@ import { SITE_CONFIG } from "@/constants/siteConfig";
 import { constructMetadata } from "@/utils/seo";
 import { EntityPageViewTracker } from "@/components/analytics/EntityPageViewTracker";
 
-/** Enable Incremental Static Regeneration (ISR) with a 60-second revalidation window. */
 export const revalidate = 60;
 
 interface CategoryVideosProps {
@@ -19,16 +18,10 @@ interface CategoryVideosProps {
 
 const itemsPerPage = PAGINATION_CONFIG.CATEGORY_VIDEOS_LIMIT;
 
-/**
- * Converts a hyphenated category slug into a human-readable title.
- */
 function formatCategoryTitle(slug: string): string {
   return slug ? toTitleCase(slug.replace(/-/g, " ")) : "Category";
 }
 
-/**
- * Fetches featured/trending categories for the category filter scroller.
- */
 async function fetchCategories(): Promise<CategoryItem[]> {
   const categories = await getFeaturedOrTrendingCategories({
     limit: PAGINATION_CONFIG.HOME_CATEGORY_LIMIT,
@@ -43,10 +36,6 @@ async function fetchCategories(): Promise<CategoryItem[]> {
   }));
 }
 
-/**
- * Generates dynamic SEO metadata for a category page, returning a no-indexed
- * fallback when the category has no published videos.
- */
 export async function generateMetadata({
   params,
 }: CategoryVideosProps): Promise<Metadata> {
@@ -64,9 +53,8 @@ export async function generateMetadata({
     });
   }
 
-  // Verify the category has published videos before indexing
   const initialCheck = await getGridVideos({
-    limit: itemsPerPage,
+    limit: 1,
     page: 1,
     categorySlug: normalizedSlug,
     sortBy: VideoSortBy.LATEST,
@@ -99,11 +87,6 @@ export async function generateMetadata({
   });
 }
 
-/**
- * Canonical Category Videos Page (Page 1)
- * Renders CollectionPage JSON-LD structured data, category analytics tracking,
- * and the paginated category video grid.
- */
 export default async function CategoryVideos({ params }: CategoryVideosProps) {
   const { slug } = await params;
   const categorySlug = decodeURIComponent(slug || "")
@@ -131,7 +114,6 @@ export default async function CategoryVideos({ params }: CategoryVideosProps) {
   const formattedName = formatCategoryTitle(categorySlug);
   const pageUrl = `${SITE_CONFIG.url}/videos/category/${categorySlug}`;
 
-  // Schema.org CollectionPage structured data for search engine rich results
   const collectionJsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -142,13 +124,11 @@ export default async function CategoryVideos({ params }: CategoryVideosProps) {
 
   return (
     <div className="pt-4">
-      {/* Screen-reader heading for accessibility and document outline hierarchy */}
       <h1 className="sr-only">
         {formattedName} Adult Videos - Free HD & 4K Streaming on{" "}
         {SITE_CONFIG.name}
       </h1>
 
-      {/* Escape `<` to prevent premature script tag termination */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -156,10 +136,10 @@ export default async function CategoryVideos({ params }: CategoryVideosProps) {
         }}
       />
 
-      {/* Record category page view */}
       <EntityPageViewTracker targetType="category" targetSlug={categorySlug} />
 
       <VideoListingClient
+        key={categorySlug}
         initialCategories={categories}
         initialVideoResponse={videoResponse}
       />

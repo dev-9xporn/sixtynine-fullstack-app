@@ -128,6 +128,7 @@ export default function VideoListingClient({
         )}
       >
         <VideoGridSection
+          key={pathname}
           gridVideos={initialVideoResponse}
           headerTitle={headerTitle}
           onPageChange={handlePageChange}

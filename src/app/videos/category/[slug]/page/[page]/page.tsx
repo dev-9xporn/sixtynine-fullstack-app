@@ -8,13 +8,11 @@ import { toTitleCase } from "@/utils/formatString";
 import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 import { constructMetadata } from "@/utils/seo";
-import { EntityPageViewTracker } from "@/components/analytics/EntityPageViewTracker";
 
 export const revalidate = 60;
 
-interface CategoryVideosProps {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
+interface CategoryPaginatedProps {
+  params: Promise<{ slug: string; page: string }>;
 }
 
 const itemsPerPage = PAGINATION_CONFIG.CATEGORY_VIDEOS_LIMIT;
@@ -39,118 +37,57 @@ async function fetchCategories(): Promise<CategoryItem[]> {
 
 export async function generateMetadata({
   params,
-}: CategoryVideosProps): Promise<Metadata> {
-  const { slug } = await params;
+}: CategoryPaginatedProps): Promise<Metadata> {
+  const { slug, page } = await params;
   const normalizedSlug = decodeURIComponent(slug || "")
     .trim()
     .toLowerCase();
-
-  if (!normalizedSlug) {
-    return constructMetadata({
-      title: "Category Not Found",
-      description: `The requested video category could not be found on ${SITE_CONFIG.name}.`,
-      path: "/categories",
-      noIndex: true,
-    });
-  }
-
-  // Lightweight existence check (limit: 1 instead of full page)
-  const initialCheck = await getGridVideos({
-    limit: 1,
-    page: 1,
-    categorySlug: normalizedSlug,
-    sortBy: VideoSortBy.LATEST,
-  });
-
-  if (initialCheck.totalVideos === 0) {
-    return constructMetadata({
-      title: "Category Not Found",
-      description: `The requested video category could not be found on ${SITE_CONFIG.name}.`,
-      path: `/videos/category/${normalizedSlug}`,
-      noIndex: true,
-    });
-  }
-
+  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
   const formattedName = formatCategoryTitle(normalizedSlug);
-  const basePath = `/videos/category/${normalizedSlug}`;
 
   return constructMetadata({
-    title: `${formattedName} Adult Videos - Free HD & 4K Streaming`,
-    description: `Watch the latest and most popular ${formattedName} adult videos in HD & 4K on ${SITE_CONFIG.name}. Browse full-length ${formattedName} scenes updated daily.`,
-    path: basePath,
-    keywords: [
-      `${formattedName} videos`,
-      `${formattedName} adult videos`,
-      `HD ${formattedName} scenes`,
-      `4K ${formattedName} videos`,
-      `${formattedName} ${SITE_CONFIG.name}`,
-      `Watch ${formattedName} online`,
-    ],
+    title: `${formattedName} Videos - Page ${currentPage} | ${SITE_CONFIG.name}`,
+    description: `Watch ${formattedName} HD & 4K adult videos on ${SITE_CONFIG.name} - Page ${currentPage}.`,
+    path: `/videos/category/${normalizedSlug}/page/${currentPage}`,
+    noIndex: true,
   });
 }
 
-export default async function CategoryVideos({
+export default async function CategoryPaginatedPage({
   params,
-  searchParams,
-}: CategoryVideosProps) {
-  const [{ slug }, query] = await Promise.all([params, searchParams]);
+}: CategoryPaginatedProps) {
+  const { slug, page } = await params;
   const categorySlug = decodeURIComponent(slug || "")
     .trim()
     .toLowerCase();
+  const currentPage = Math.floor(Number(page));
 
-  if (!categorySlug) {
+  if (!categorySlug || !Number.isFinite(currentPage) || currentPage < 1) {
     notFound();
   }
 
-  const queryPage = Math.floor(Number(query.page) || 1);
-  if (Number.isFinite(queryPage) && queryPage > 1) {
-    redirect(
-      `/videos/category/${encodeURIComponent(categorySlug)}/page/${queryPage}`,
-    );
+  if (currentPage === 1) {
+    redirect(`/videos/category/${encodeURIComponent(categorySlug)}`);
   }
 
   const [videoResponse, categories] = await Promise.all([
     getGridVideos({
       limit: itemsPerPage,
-      page: 1,
+      page: currentPage,
       categorySlug,
       sortBy: VideoSortBy.LATEST,
     }),
     fetchCategories(),
   ]);
 
-  if (videoResponse.totalVideos === 0) {
+  if (videoResponse.videos.length === 0) {
     notFound();
   }
 
-  const formattedName = formatCategoryTitle(categorySlug);
-  const pageUrl = `${SITE_CONFIG.url}/videos/category/${categorySlug}`;
-
-  const collectionJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: `${formattedName} Videos | ${SITE_CONFIG.name}`,
-    url: pageUrl,
-    description: `Browse latest and popular ${formattedName} HD & 4K videos on ${SITE_CONFIG.name}.`,
-  };
-
   return (
     <div className="pt-4">
-      <h1 className="sr-only">
-        {formattedName} Adult Videos - Free HD & 4K Streaming on{" "}
-        {SITE_CONFIG.name}
-      </h1>
-
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(collectionJsonLd).replace(/</g, "\\u003c"),
-        }}
-      />
-
-      <EntityPageViewTracker targetType="category" targetSlug={categorySlug} />
-
       <VideoListingClient
+        key={`${categorySlug}-page-${currentPage}`}
         initialCategories={categories}
         initialVideoResponse={videoResponse}
       />
