@@ -21,10 +21,6 @@ import { calculateMetric } from "@/utils/metrics";
 import { CACHE_TAGS } from "@/constants/cacheTags";
 import { isValidSlug } from "@/lib/slug-cache";
 
-// =========================================================================
-// 1. TYPES, ENUMS & SORT CONFIGURATION
-// =========================================================================
-
 export { VideoSortBy };
 
 type PopulatedMedia = Omit<IMedia, "persons" | "playlists"> & {
@@ -37,16 +33,13 @@ type PopulatedMedia = Omit<IMedia, "persons" | "playlists"> & {
   }>;
 };
 
-// Prevent deep-pagination (large skip) database abuse
 const MAX_PAGE_NUMBER = 500;
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
-// In-memory negative cache to block repeated queries for non-existent tag slugs
 const invalidTagSlugs = new Map<string, number>();
-const INVALID_TAG_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const INVALID_TAG_TTL_MS = 10 * 60 * 1000;
 const MAX_INVALID_TAGS = 5000;
 
-// Uses "initial" seed metrics by default; set POPULAR_SORT_MODE=real in env to sort by live traffic
 const METRIC_FIELD =
   process.env.POPULAR_SORT_MODE === "real" ? "real" : "initial";
 
@@ -64,10 +57,6 @@ const SORT_QUERY_MAP: Record<VideoSortBy, Record<string, 1 | -1>> = {
   [VideoSortBy.OLDEST]: { createdAt: 1 },
 };
 
-/**
- * Resolves a valid sort enum into a MongoDB sort specification,
- * defaulting to `LATEST` if unrecognized.
- */
 function resolveSortQuery(
   sortBy?: VideoSortBy | string,
 ): Record<string, 1 | -1> {
@@ -77,39 +66,28 @@ function resolveSortQuery(
   return SORT_QUERY_MAP[VideoSortBy.LATEST];
 }
 
-/**
- * Escapes special regular expression characters in user-supplied search strings.
- */
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // =========================================================================
-// 2. DIRECT DB QUERY FUNCTION
+// 1. DIRECT DB QUERY FUNCTION (Supports Title + Model + Studio + Category Search)
 // =========================================================================
 
-/**
- * Executes the paginated video query directly against MongoDB.
- * Throws on database failure so errors are not stored in `unstable_cache`.
- */
 const fetchGridVideosFromDB = async (
-  options: GetGridPaginatedVideosOptions,
+  categorySlug: string,
+  personSlug: string,
+  playlistSlug: string,
+  tagSlug: string,
+  searchQuery: string,
+  selectedType: string,
+  selectedSlug: string,
+  sortBy: VideoSortBy,
+  limit: number,
+  page: number,
+  excludeId: string,
 ): Promise<GridPaginatedVideosResponse> => {
   await connectDB();
-
-  const {
-    categorySlug,
-    personSlug,
-    playlistSlug,
-    tagSlug,
-    searchQuery,
-    selectedType,
-    selectedSlug,
-    sortBy = VideoSortBy.LATEST,
-    limit = 12,
-    page = 1,
-    excludeId,
-  } = options;
 
   const skip = (page - 1) * limit;
   const emptyResult: GridPaginatedVideosResponse = {
@@ -167,10 +145,6 @@ const fetchGridVideosFromDB = async (
       filterQuery["tags.slug"] = tagSlug;
     }
 
-    if (searchQuery) {
-      filterQuery.title = { $regex: escapeRegex(searchQuery), $options: "i" };
-    }
-
     if (personSlug) {
       const person = await Person.findOne({ slug: personSlug })
         .select("_id")
@@ -186,14 +160,53 @@ const fetchGridVideosFromDB = async (
       if (!playlist) return emptyResult;
       filterQuery.playlists = playlist._id;
     }
+
+    // ✅ Multi-entity Search: Matches Title, Tags, Category, Model Name, or Studio Name
+    if (searchQuery) {
+      const regex = new RegExp(escapeRegex(searchQuery), "i");
+
+      const [matchedPersons, matchedPlaylists] = await Promise.all([
+        Person.find({ isDeleted: false, status: "active", name: { $regex: regex } })
+          .select("_id")
+          .limit(20)
+          .lean(),
+        Playlist.find({
+          isDeleted: false,
+          status: "active",
+          isPublic: { $ne: false },
+          name: { $regex: regex },
+        })
+          .select("_id")
+          .limit(20)
+          .lean(),
+      ]);
+
+      const personIds = matchedPersons.map((p) => p._id);
+      const playlistIds = matchedPlaylists.map((pl) => pl._id);
+
+      const orConditions: Record<string, unknown>[] = [
+        { title: { $regex: regex } },
+        { "category.name": { $regex: regex } },
+        { "tags.name": { $regex: regex } },
+      ];
+
+      if (personIds.length > 0) {
+        orConditions.push({ persons: { $in: personIds } });
+      }
+      if (playlistIds.length > 0) {
+        orConditions.push({ playlists: { $in: playlistIds } });
+      }
+
+      filterQuery.$or = orConditions;
+    }
   }
 
   const sortQuery = resolveSortQuery(sortBy);
 
   const [totalVideos, mediaListRaw] = await Promise.all([
-    Media.countDocuments(filterQuery).maxTimeMS(2000),
+    Media.countDocuments(filterQuery).maxTimeMS(4000),
     Media.find(filterQuery)
-      .maxTimeMS(2000)
+      .maxTimeMS(4000)
       .sort(sortQuery)
       .skip(skip)
       .limit(limit)
@@ -231,11 +244,9 @@ const fetchGridVideosFromDB = async (
         }))
       : [];
 
-    const baseCleanTitle = cleanFilenameToTitle(media.title);
-
     return {
       id: media._id.toString(),
-      title: baseCleanTitle,
+      title: cleanFilenameToTitle(media.title),
       slug: media.slug || "",
       views: calculateMetric(media.views),
       likes: calculateMetric(media.likes),
@@ -261,25 +272,16 @@ const fetchGridVideosFromDB = async (
   };
 };
 
-// =========================================================================
-// 3. CACHED WRAPPER WITH NORMALIZATION & SAFE FALLBACK
-// =========================================================================
-
+// ✅ Primitive arguments guarantee deterministic cache keys in Next.js
 const getCachedGridVideos = unstable_cache(
-  async (normalizedOptions: GetGridPaginatedVideosOptions) => {
-    return fetchGridVideosFromDB(normalizedOptions);
-  },
-  ["grid-videos"],
+  fetchGridVideosFromDB,
+  ["grid-videos-v2"],
   {
-    revalidate: 60, // Cache video directory pages for 60 seconds
+    revalidate: 60,
     tags: [CACHE_TAGS.VIDEOS],
   },
 );
 
-/**
- * Fetches paginated video cards with normalized parameters, slug pre-validation,
- * negative tag caching, and granular tag-based Next.js caching.
- */
 export async function getGridVideos(
   options: Omit<GetGridPaginatedVideosOptions, "searchQuery"> = {},
 ): Promise<GridPaginatedVideosResponse> {
@@ -291,25 +293,20 @@ export async function getGridVideos(
       ? options.sortBy
       : VideoSortBy.LATEST;
 
-  const normalizedOptions: GetGridPaginatedVideosOptions = {
-    categorySlug:
-      options.categorySlug?.trim().toLowerCase().slice(0, 150) || undefined,
-    personSlug:
-      options.personSlug?.trim().toLowerCase().slice(0, 150) || undefined,
-    playlistSlug:
-      options.playlistSlug?.trim().toLowerCase().slice(0, 150) || undefined,
-    tagSlug: options.tagSlug?.trim().toLowerCase().slice(0, 100) || undefined,
-    selectedType: options.selectedType || undefined,
-    selectedSlug:
-      options.selectedSlug?.trim().toLowerCase().slice(0, 150) || undefined,
-    sortBy: validSortBy,
-    limit: rawLimit,
-    page: rawPage,
-    excludeId:
-      options.excludeId && OBJECT_ID_REGEX.test(options.excludeId.trim())
-        ? options.excludeId.trim()
-        : undefined,
-  };
+  const categorySlug =
+    options.categorySlug?.trim().toLowerCase().slice(0, 150) || "";
+  const personSlug =
+    options.personSlug?.trim().toLowerCase().slice(0, 150) || "";
+  const playlistSlug =
+    options.playlistSlug?.trim().toLowerCase().slice(0, 150) || "";
+  const tagSlug = options.tagSlug?.trim().toLowerCase().slice(0, 100) || "";
+  const selectedType = options.selectedType || "";
+  const selectedSlug =
+    options.selectedSlug?.trim().toLowerCase().slice(0, 150) || "";
+  const excludeId =
+    options.excludeId && OBJECT_ID_REGEX.test(options.excludeId.trim())
+      ? options.excludeId.trim()
+      : "";
 
   const emptyResponse: GridPaginatedVideosResponse = {
     videos: [],
@@ -323,38 +320,28 @@ export async function getGridVideos(
     return emptyResponse;
   }
 
-  // Short-circuit known invalid tag slugs to avoid unnecessary DB round-trips
-  if (normalizedOptions.tagSlug) {
+  if (tagSlug) {
     const now = Date.now();
-    const blockedUntil = invalidTagSlugs.get(normalizedOptions.tagSlug);
+    const blockedUntil = invalidTagSlugs.get(tagSlug);
     if (blockedUntil) {
       if (blockedUntil > now) return emptyResponse;
-      invalidTagSlugs.delete(normalizedOptions.tagSlug);
+      invalidTagSlugs.delete(tagSlug);
     }
   }
 
-  // Pre-validate entity slugs against the in-memory slug cache before hitting the DB
   const slugChecks: Promise<boolean>[] = [];
 
-  if (
-    normalizedOptions.categorySlug &&
-    normalizedOptions.categorySlug !== "all"
-  ) {
-    slugChecks.push(isValidSlug("category", normalizedOptions.categorySlug));
+  if (categorySlug && categorySlug !== "all") {
+    slugChecks.push(isValidSlug("category", categorySlug));
   }
-  if (normalizedOptions.personSlug) {
-    slugChecks.push(isValidSlug("person", normalizedOptions.personSlug));
+  if (personSlug) {
+    slugChecks.push(isValidSlug("person", personSlug));
   }
-  if (normalizedOptions.playlistSlug) {
-    slugChecks.push(isValidSlug("playlist", normalizedOptions.playlistSlug));
+  if (playlistSlug) {
+    slugChecks.push(isValidSlug("playlist", playlistSlug));
   }
-  if (normalizedOptions.selectedType && normalizedOptions.selectedSlug) {
-    slugChecks.push(
-      isValidSlug(
-        normalizedOptions.selectedType,
-        normalizedOptions.selectedSlug,
-      ),
-    );
+  if (selectedType && selectedSlug) {
+    slugChecks.push(isValidSlug(selectedType, selectedSlug));
   }
 
   if (slugChecks.length > 0) {
@@ -365,22 +352,26 @@ export async function getGridVideos(
   }
 
   try {
-    const result = await getCachedGridVideos(normalizedOptions);
+    const result = await getCachedGridVideos(
+      categorySlug,
+      personSlug,
+      playlistSlug,
+      tagSlug,
+      "",
+      selectedType,
+      selectedSlug,
+      validSortBy,
+      rawLimit,
+      rawPage,
+      excludeId,
+    );
 
-    // Record empty page-1 tag lookups in the bounded negative cache
-    if (
-      normalizedOptions.tagSlug &&
-      result.totalVideos === 0 &&
-      rawPage === 1
-    ) {
+    if (tagSlug && result.totalVideos === 0 && rawPage === 1) {
       if (invalidTagSlugs.size >= MAX_INVALID_TAGS) {
         const oldestKey = invalidTagSlugs.keys().next().value;
         if (oldestKey) invalidTagSlugs.delete(oldestKey);
       }
-      invalidTagSlugs.set(
-        normalizedOptions.tagSlug,
-        Date.now() + INVALID_TAG_TTL_MS,
-      );
+      invalidTagSlugs.set(tagSlug, Date.now() + INVALID_TAG_TTL_MS);
     }
 
     return result;
@@ -390,14 +381,6 @@ export async function getGridVideos(
   }
 }
 
-// =========================================================================
-// 4. DEDICATED SEARCH FUNCTION (Bypasses Shared Grid Cache)
-// =========================================================================
-
-/**
- * Executes an uncached video title search so arbitrary user queries
- * do not pollute the shared `unstable_cache` keyspace.
- */
 export async function searchGridVideos(options: {
   query: string;
   page?: number;
@@ -421,12 +404,19 @@ export async function searchGridVideos(options: {
   }
 
   try {
-    return await fetchGridVideosFromDB({
-      searchQuery: cleanQuery,
-      page,
+    return await fetchGridVideosFromDB(
+      "",
+      "",
+      "",
+      "",
+      cleanQuery,
+      "",
+      "",
+      options.sortBy ?? VideoSortBy.LATEST,
       limit,
-      sortBy: options.sortBy ?? VideoSortBy.LATEST,
-    });
+      page,
+      "",
+    );
   } catch (error) {
     console.error("Failed to search videos:", error);
     return {

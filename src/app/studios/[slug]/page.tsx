@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageWrapper } from "@/components/common/PageWrapper";
 import { StudioProfileContent } from "@/components/studios/StudioProfileContent";
 import { StudioProfileSchema } from "@/components/seo/StudioProfileSchema";
@@ -12,19 +12,15 @@ import {
 } from "@/services/studio.service";
 import { constructMetadata } from "@/utils/seo";
 
-/** Enable Incremental Static Regeneration (ISR) with a 60-second revalidation window. */
 export const revalidate = 60;
 
 interface StudioPreviewPageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ page?: string }>;
 }
 
 const itemsPerPage = PAGINATION_CONFIG.STUDIOS_GRID_VIDEO_LIMIT;
 
-/**
- * Generates dynamic SEO metadata, OpenGraph tags, and indexing rules
- * for an individual studio profile page.
- */
 export async function generateMetadata({
   params,
 }: StudioPreviewPageProps): Promise<Metadata> {
@@ -33,7 +29,6 @@ export async function generateMetadata({
     .trim()
     .toLowerCase();
 
-  // Fetch lightweight studio header metadata without loading the full video grid
   const studioHeader = await getStudioHeaderBySlug(normalizedSlug);
 
   if (!studioHeader) {
@@ -63,18 +58,21 @@ export async function generateMetadata({
   });
 }
 
-/**
- * Studio Profile Page (Page 1)
- * Renders the studio banner, JSON-LD structured data, analytics tracker,
- * and paginated studio video catalog.
- */
 export default async function StudioItemPreviewPage({
   params,
+  searchParams,
 }: StudioPreviewPageProps) {
-  const { slug } = await params;
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const normalizedSlug = decodeURIComponent(slug || "")
     .trim()
     .toLowerCase();
+  const queryPage = Math.floor(Number(query.page) || 1);
+
+  if (Number.isFinite(queryPage) && queryPage > 1) {
+    redirect(
+      `/studios/${encodeURIComponent(normalizedSlug)}/page/${queryPage}`,
+    );
+  }
 
   const studioData = await getStudioProfileDetails({
     slug: normalizedSlug,
@@ -88,13 +86,11 @@ export default async function StudioItemPreviewPage({
 
   return (
     <PageWrapper className="space-y-6 sm:space-y-8">
-      {/* Record studio profile page view */}
       <EntityPageViewTracker
         targetType="studio"
         targetSlug={studioData.slug || normalizedSlug}
       />
 
-      {/* Inject structured JSON-LD schema for search engines */}
       <StudioProfileSchema
         name={studioData.name}
         slug={studioData.slug || normalizedSlug}
@@ -103,12 +99,7 @@ export default async function StudioItemPreviewPage({
         totalVideos={studioData.totalVideos}
       />
 
-      {/* Render studio header and paginated video listing */}
-      <StudioProfileContent
-        limit={itemsPerPage}
-        slug={normalizedSlug}
-        page={1}
-      />
+      <StudioProfileContent initialData={studioData} />
     </PageWrapper>
   );
 }

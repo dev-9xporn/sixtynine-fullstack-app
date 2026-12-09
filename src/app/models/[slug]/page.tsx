@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { notFound, redirect } from "next/navigation";
 import { PageWrapper } from "@/components/common/PageWrapper";
 import { ModelProfileContent } from "@/components/models/ModelProfileContent";
-import { ModelProfileSkeleton } from "@/components/skeletons/ModelProfileSkeleton";
 import { ModelProfileSchema } from "@/components/seo/ModelProfileSchema";
 import { EntityPageViewTracker } from "@/components/analytics/EntityPageViewTracker";
 import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
@@ -17,6 +16,7 @@ export const revalidate = 60;
 
 interface ModelPreviewPageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ page?: string }>;
 }
 
 const itemsPerPage = PAGINATION_CONFIG.MODELS_GRID_VIDEO_LIMIT;
@@ -25,7 +25,9 @@ export async function generateMetadata({
   params,
 }: ModelPreviewPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const normalizedSlug = decodeURIComponent(slug || "").trim().toLowerCase();
+  const normalizedSlug = decodeURIComponent(slug || "")
+    .trim()
+    .toLowerCase();
 
   const modelHeader = await getModelHeaderBySlug(normalizedSlug);
 
@@ -58,9 +60,18 @@ export async function generateMetadata({
 
 export default async function ModelItemPreviewPage({
   params,
+  searchParams,
 }: ModelPreviewPageProps) {
-  const { slug } = await params;
-  const normalizedSlug = decodeURIComponent(slug || "").trim().toLowerCase();
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const normalizedSlug = decodeURIComponent(slug || "")
+    .trim()
+    .toLowerCase();
+  const queryPage = Math.floor(Number(query.page) || 1);
+
+  // ✅ যদি ?page=2 বা তার বেশি আসে, তবে ক্লিন /models/[slug]/page/[page] রাউটে পাঠাও
+  if (Number.isFinite(queryPage) && queryPage > 1) {
+    redirect(`/models/${encodeURIComponent(normalizedSlug)}/page/${queryPage}`);
+  }
 
   const modelData = await getModelProfileDetails({
     slug: normalizedSlug,
@@ -68,39 +79,30 @@ export default async function ModelItemPreviewPage({
     limit: itemsPerPage,
   });
 
+  if (!modelData) {
+    notFound();
+  }
+
   return (
     <PageWrapper className="space-y-6 sm:space-y-8">
-      {modelData && (
-        <EntityPageViewTracker
-          targetType="model"
-          targetSlug={modelData.slug || normalizedSlug}
-        />
-      )}
+      <EntityPageViewTracker
+        targetType="model"
+        targetSlug={modelData.slug || normalizedSlug}
+      />
 
-      {modelData && (
-        <ModelProfileSchema
-          name={modelData.name}
-          slug={modelData.slug || normalizedSlug}
-          bio={modelData.bio}
-          profileImage={modelData.media?.avatar?.url}
-          country={modelData.countryOfBirth || modelData.nationality?.[0]}
-          gender={modelData.gender}
-          aliases={modelData.aliases}
-          socialLinks={modelData.socialLinks}
-          totalVideos={modelData.totalVideos}
-        />
-      )}
+      <ModelProfileSchema
+        name={modelData.name}
+        slug={modelData.slug || normalizedSlug}
+        bio={modelData.bio}
+        profileImage={modelData.media?.avatar?.url}
+        country={modelData.countryOfBirth || modelData.nationality?.[0]}
+        gender={modelData.gender}
+        aliases={modelData.aliases}
+        socialLinks={modelData.socialLinks}
+        totalVideos={modelData.totalVideos}
+      />
 
-      <Suspense
-        key={`${normalizedSlug}-page-1`}
-        fallback={<ModelProfileSkeleton videoCount={8} />}
-      >
-        <ModelProfileContent
-          limit={itemsPerPage}
-          slug={normalizedSlug}
-          page={1}
-        />
-      </Suspense>
+      <ModelProfileContent initialData={modelData} />
     </PageWrapper>
   );
 }

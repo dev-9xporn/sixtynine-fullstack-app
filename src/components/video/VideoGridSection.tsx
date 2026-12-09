@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTransition } from "react";
 import { ArrowRight } from "lucide-react";
 import { VideoCard } from "@/components/video/VideoCard";
 import { CustomPagination } from "../common/CustomPagination";
@@ -20,13 +21,9 @@ interface VideoGridSectionProps {
   onSeeAll?: () => void;
   seeAllText?: string;
   onPageChange?: (page: number) => void;
+  basePath?: string; // ✅ ক্লিন পাথ প্যাজিনেশনের জন্য (যেমন: "/models/dee-williams")
 }
 
-/**
- * Reusable responsive video grid section supporting optional section headers,
- * "See All" navigation links, persistent watchlist & session like count sync,
- * empty state fallback, and clean URL pagination.
- */
 export function VideoGridSection({
   gridVideos,
   headerTitle,
@@ -35,11 +32,13 @@ export function VideoGridSection({
   onSeeAll,
   seeAllText = "See All",
   onPageChange,
+  basePath,
 }: VideoGridSectionProps) {
   const watchlistedIds = useInteractionStore((s) => s.watchlistedIds);
   const likeCountOverrides = useInteractionStore((s) => s.likeCountOverrides);
   const toggleWatchlist = useInteractionStore((s) => s.toggleWatchlist);
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
   const { videos = [], currentPage = 1, totalPages = 1 } = gridVideos;
 
@@ -47,23 +46,43 @@ export function VideoGridSection({
   const showHeader = Boolean(headerTitle || hasSeeAll);
 
   const handlePageChange = (page: number) => {
+    const safePage = Math.max(1, page);
+
     if (onPageChange) {
-      onPageChange(page);
+      onPageChange(safePage);
+    } else if (basePath) {
+      // ✅ ক্লিন SEO রাউট: পেজ ১ হলে /models/slug, নাহলে /models/slug/page/2
+      const cleanBase = basePath.replace(/\/+$/, "");
+      const targetUrl =
+        safePage === 1 ? cleanBase : `${cleanBase}/page/${safePage}`;
+
+      startTransition(() => {
+        router.push(targetUrl, { scroll: false });
+      });
     } else if (typeof window !== "undefined") {
+      // অন্যান্য পেজের জন্য ডিফল্ট ?page=2 আচরণ অক্ষুণ্ণ থাকবে
       const url = new URL(window.location.href);
-      if (page <= 1) {
+      if (safePage <= 1) {
         url.searchParams.delete("page");
       } else {
-        url.searchParams.set("page", page.toString());
+        url.searchParams.set("page", safePage.toString());
       }
-      router.push(`${url.pathname}${url.search}`, { scroll: false });
+      startTransition(() => {
+        router.push(`${url.pathname}${url.search}`, { scroll: false });
+      });
     }
 
+    // পুরো পেজ রিলোড না করে স্মুথলি গ্রিডের শুরুতে স্ক্রল করবে
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
-    <section className="space-y-4 sm:space-y-6">
+    <section
+      className={cn(
+        "space-y-4 transition-opacity duration-200 sm:space-y-6",
+        isPending && "pointer-events-none opacity-60",
+      )}
+    >
       {/* Optional Section Header */}
       {showHeader && (
         <div className="flex items-center justify-between gap-4">

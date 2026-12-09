@@ -1,17 +1,42 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CategoriesGridContent } from "@/components/categories/CategoriesGridContent";
 import { PageWrapper } from "@/components/common/PageWrapper";
 import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
+import { SITE_CONFIG } from "@/constants/siteConfig";
 import {
   getCategories,
   getFeaturedOrTrendingCategories,
 } from "@/services/category.service";
+import { constructMetadata } from "@/utils/seo";
 
 interface CategoriesPageProps {
   searchParams: Promise<{
     letter?: string;
     page?: string;
   }>;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: CategoriesPageProps): Promise<Metadata> {
+  const resolvedParams = await searchParams;
+  const letter = (resolvedParams.letter || "ALL").trim().toUpperCase();
+  const page = Math.max(1, Math.floor(Number(resolvedParams.page) || 1));
+
+  const isDefaultCanonical = letter === "ALL" && page === 1;
+
+  const title =
+    letter === "ALL"
+      ? `All Porn Categories & Adult Niches${page > 1 ? ` - Page ${page}` : ""}`
+      : `Categories Starting With "${letter}"${page > 1 ? ` - Page ${page}` : ""}`;
+
+  return constructMetadata({
+    title,
+    description: `Browse all adult video categories, popular tags, and HD & 4K niches on ${SITE_CONFIG.name}.`,
+    path: "/categories",
+    noIndex: !isDefaultCanonical,
+  });
 }
 
 export default async function CategoriesPage({

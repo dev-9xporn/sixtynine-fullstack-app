@@ -1,5 +1,6 @@
 "use client";
 
+import { useTransition } from "react";
 import {
   CategoryRowScroller,
   CategoryItem,
@@ -8,6 +9,7 @@ import { VideoGridSection } from "@/components/video/VideoGridSection";
 import { PageWrapper } from "@/components/common/PageWrapper";
 import type { GridPaginatedVideosResponse } from "@/types/video.types";
 import { useRouter, usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
 
 interface VideoListingClientProps {
   initialCategories?: CategoryItem[];
@@ -15,11 +17,6 @@ interface VideoListingClientProps {
   headerTitle?: string;
 }
 
-/**
- * Client wrapper for video directory grids.
- * Coordinates category filter navigation and route-aware pagination
- * across home, category, model profile, and sorted video feeds.
- */
 export default function VideoListingClient({
   initialCategories,
   initialVideoResponse,
@@ -27,31 +24,31 @@ export default function VideoListingClient({
 }: VideoListingClientProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const [isPending, startTransition] = useTransition();
 
   const categoryMatch = pathname.match(/^\/videos\/category\/([^/]+)/);
   const selectedCategory = categoryMatch ? categoryMatch[1] : "all";
 
-  /**
-   * Navigates to the selected category archive or returns to the root feed.
-   */
+  const navigateSmoothly = (targetUrl: string) => {
+    startTransition(() => {
+      router.push(targetUrl);
+    });
+  };
+
   const handleCategoryChange = (slug: string) => {
     if (slug && slug !== "all") {
-      router.push(`/videos/category/${slug}`);
+      navigateSmoothly(`/videos/category/${slug}`);
     } else {
-      router.push("/");
+      navigateSmoothly("/");
     }
   };
 
-  /**
-   * Resolves the canonical path for page 1 or paginated `/page/[n]` path
-   * based on the active directory route.
-   */
   const handlePageChange = (page: number) => {
     // 1. Model profile routes (`/models/[slug]` or `/models/[slug]/page/[page]`)
     const modelMatch = pathname.match(/^\/models\/([^/]+)/);
-    if (modelMatch && modelMatch[1] !== "browse") {
+    if (modelMatch && modelMatch[1] !== "browse" && modelMatch[1] !== "page") {
       const modelSlug = modelMatch[1];
-      router.push(
+      navigateSmoothly(
         page > 1 ? `/models/${modelSlug}/page/${page}` : `/models/${modelSlug}`,
       );
       return;
@@ -60,7 +57,7 @@ export default function VideoListingClient({
     // 2. Category archive routes (`/videos/category/[slug]` or `/videos/category/[slug]/page/[page]`)
     if (categoryMatch) {
       const catSlug = categoryMatch[1];
-      router.push(
+      navigateSmoothly(
         page > 1
           ? `/videos/category/${catSlug}/page/${page}`
           : `/videos/category/${catSlug}`,
@@ -70,7 +67,7 @@ export default function VideoListingClient({
 
     // 3. Canonical root-level `/most-viewed` route
     if (pathname === "/most-viewed") {
-      router.push(
+      navigateSmoothly(
         page > 1 ? `/videos/most-viewed/page/${page}` : "/most-viewed",
       );
       return;
@@ -78,7 +75,7 @@ export default function VideoListingClient({
 
     // 4. Home feed (`/`) or paginated latest feed (`/videos/latest/page/[page]`)
     if (pathname === "/" || pathname.startsWith("/videos/latest")) {
-      router.push(page > 1 ? `/videos/latest/page/${page}` : "/");
+      navigateSmoothly(page > 1 ? `/videos/latest/page/${page}` : "/");
       return;
     }
 
@@ -87,17 +84,17 @@ export default function VideoListingClient({
     if (sortMatch) {
       const sortSlug = sortMatch[1];
       if (sortSlug === "most-viewed" && page === 1) {
-        router.push("/most-viewed");
+        navigateSmoothly("/most-viewed");
         return;
       }
-      router.push(
+      navigateSmoothly(
         page > 1 ? `/videos/${sortSlug}/page/${page}` : `/videos/${sortSlug}`,
       );
       return;
     }
 
     // Fallback to latest video feed
-    router.push(page > 1 ? `/videos/latest/page/${page}` : "/");
+    navigateSmoothly(page > 1 ? `/videos/latest/page/${page}` : "/");
   };
 
   const hasCategories = Boolean(
@@ -112,7 +109,7 @@ export default function VideoListingClient({
           : ""
       }
     >
-      {/* Sticky Category Filter Bar */}
+      {/* Sticky Category Filter Bar (Stays fixed while grid transitions) */}
       {hasCategories && initialCategories && (
         <div className="sticky top-16 z-40 -mx-2 transform-gpu border-b border-border/40 bg-background/95 px-2 backdrop-blur-md sm:-mx-4 sm:px-4">
           <CategoryRowScroller
@@ -124,7 +121,12 @@ export default function VideoListingClient({
       )}
 
       {/* Video Grid and Pagination */}
-      <div>
+      <div
+        className={cn(
+          "transition-opacity duration-200",
+          isPending && "pointer-events-none opacity-60",
+        )}
+      >
         <VideoGridSection
           gridVideos={initialVideoResponse}
           headerTitle={headerTitle}

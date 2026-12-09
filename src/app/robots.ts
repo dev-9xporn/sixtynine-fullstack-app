@@ -1,11 +1,6 @@
 import type { MetadataRoute } from "next";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 
-/**
- * Generates robots.txt directives for search engine crawlers.
- * Allows indexable public routes and blocks private/utility/duplicate query paths
- * to preserve crawl budget.
- */
 export default function robots(): MetadataRoute.Robots {
   const baseUrl = SITE_CONFIG.url.replace(/\/+$/, "");
 
@@ -43,7 +38,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${baseUrl}/sitemap/static.xml`,
     host: baseUrl,
   };
 }

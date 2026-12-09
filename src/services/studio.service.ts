@@ -15,10 +15,6 @@ import { SITE_CONFIG } from "@/constants/siteConfig";
 import { CACHE_TAGS } from "@/constants/cacheTags";
 import { isValidSlug } from "@/lib/slug-cache";
 
-// =========================================================================
-// 1. TYPES & SECURITY HELPERS
-// =========================================================================
-
 export interface GetGridStudiosOptions {
   limit?: number;
   page?: number;
@@ -43,49 +39,30 @@ export type StudioHeaderData = Omit<
   };
 };
 
-// Prevent deep-pagination (large skip) database abuse
 const MAX_PAGE_NUMBER = 500;
 
-/**
- * Escapes special regular expression characters in user-derived filter strings.
- */
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // =========================================================================
-// 2. DIRECT DB QUERY: GRID STUDIOS (Throws on DB error so failures aren't cached)
+// 1. DIRECT DB QUERY: GRID STUDIOS (Optimized Aggregation)
 // =========================================================================
 
 const fetchGridStudiosFromDB = async (
-  options: Required<GetGridStudiosOptions>,
+  limit: number,
+  page: number,
+  letter: string,
 ): Promise<GridPaginatedStudiosResponse> => {
   await connectDB();
-
-  const { limit, page, letter } = options;
   const skip = (page - 1) * limit;
 
-  // 1. Aggregate published video counts per studio first to guarantee videoCount >= 1
   const studioStats = await Media.aggregate([
-    {
-      $match: {
-        status: "published",
-        isDeleted: false,
-      },
-    },
+    { $match: { status: "published", isDeleted: false } },
+    { $project: { playlists: 1, _id: 0 } },
     { $unwind: "$playlists" },
-    {
-      $group: {
-        _id: "$playlists",
-        videoCount: { $sum: 1 },
-      },
-    },
-    {
-      $match: {
-        videoCount: { $gte: 1 },
-      },
-    },
-  ]).option({ maxTimeMS: 2500 });
+    { $group: { _id: "$playlists", videoCount: { $sum: 1 } } },
+  ]).option({ maxTimeMS: 5000 });
 
   if (!studioStats.length) {
     return {
@@ -100,15 +77,14 @@ const fetchGridStudiosFromDB = async (
   const statsMap = new Map<string, number>();
   const validPlaylistIds: Types.ObjectId[] = [];
 
-  studioStats.forEach((item) => {
+  for (const item of studioStats) {
     if (item._id) {
       const idStr = item._id.toString();
       statsMap.set(idStr, item.videoCount);
       validPlaylistIds.push(new Types.ObjectId(idStr));
     }
-  });
+  }
 
-  // 2. Filter and paginate only among active studios with at least one published video
   const query: Record<string, unknown> = {
     _id: { $in: validPlaylistIds },
     isDeleted: false,
@@ -118,17 +94,16 @@ const fetchGridStudiosFromDB = async (
   };
 
   if (letter && letter !== "ALL") {
-    if (letter === "#") {
-      query.name = { $regex: /^[^a-zA-Z]/ };
-    } else {
-      query.name = { $regex: `^${escapeRegex(letter)}`, $options: "i" };
-    }
+    query.name =
+      letter === "#"
+        ? { $regex: /^[^a-zA-Z]/ }
+        : { $regex: `^${escapeRegex(letter)}`, $options: "i" };
   }
 
-  const [totalVideos, playlists] = await Promise.all([
-    Playlist.countDocuments(query).maxTimeMS(2000),
+  const [totalStudios, playlists] = await Promise.all([
+    Playlist.countDocuments(query).maxTimeMS(4000),
     Playlist.find(query)
-      .maxTimeMS(2000)
+      .maxTimeMS(4000)
       .sort({ priority: -1, name: 1 })
       .skip(skip)
       .limit(limit)
@@ -136,26 +111,14 @@ const fetchGridStudiosFromDB = async (
       .lean(),
   ]);
 
-  if (!playlists.length) {
-    return {
-      studios: [],
-      currentPage: page,
-      totalPages: 0,
-      totalVideos: 0,
-      limit,
-    };
-  }
-
   const formattedStudios: IStudioCard[] = playlists.map((playlist) => {
     const pIdStr = playlist._id.toString();
-    const videoCount = statsMap.get(pIdStr) ?? 0;
-
     return {
       id: pIdStr,
       name: toTitleCase(playlist.name),
       slug: playlist.slug || "",
       logo: getStorageFileUrl(playlist.media?.logo?.key || null) || "",
-      videoCount,
+      videoCount: statsMap.get(pIdStr) ?? 0,
       isFeatured: Boolean(playlist.isFeatured),
       isTrending: Boolean(playlist.isTrending),
     };
@@ -164,28 +127,22 @@ const fetchGridStudiosFromDB = async (
   return {
     studios: formattedStudios,
     currentPage: page,
-    totalPages: Math.ceil(totalVideos / limit) || 1,
-    totalVideos,
+    totalPages: Math.ceil(totalStudios / limit) || 1,
+    totalVideos: totalStudios,
     limit,
   };
 };
 
-// =========================================================================
-// 3. CACHED WRAPPER: GET GRID STUDIOS
-// =========================================================================
-
+// ✅ Primitive arguments ensure deterministic cache keys in Next.js
 const getCachedGridStudios = unstable_cache(
   fetchGridStudiosFromDB,
-  ["studios-grid"],
+  ["studios-grid-v2"],
   {
-    revalidate: 300, // Cache studio directory pages for 5 minutes
+    revalidate: 300,
     tags: [CACHE_TAGS.STUDIOS, CACHE_TAGS.VIDEOS],
   },
 );
 
-/**
- * Fetches a paginated, alphabetically filterable list of active studios.
- */
 export const getGridStudios = async (
   options: GetGridStudiosOptions = {},
 ): Promise<GridPaginatedStudiosResponse> => {
@@ -198,38 +155,35 @@ export const getGridStudios = async (
       ? rawLetter
       : "ALL";
 
-  const normalizedOptions: Required<GetGridStudiosOptions> = {
-    limit: Math.min(Math.max(1, Math.floor(options.limit || 24)), 100),
-    page: Math.max(1, Math.floor(options.page || 1)),
-    letter: normalizedLetter,
-  };
+  const limit = Math.min(Math.max(1, Math.floor(options.limit || 24)), 100);
+  const page = Math.max(1, Math.floor(options.page || 1));
 
-  if (normalizedOptions.page > MAX_PAGE_NUMBER) {
+  if (page > MAX_PAGE_NUMBER) {
     return {
       studios: [],
-      currentPage: normalizedOptions.page,
+      currentPage: page,
       totalPages: 0,
       totalVideos: 0,
-      limit: normalizedOptions.limit,
+      limit,
     };
   }
 
   try {
-    return await getCachedGridStudios(normalizedOptions);
+    return await getCachedGridStudios(limit, page, normalizedLetter);
   } catch (error) {
     console.error("Failed to fetch grid studios:", error);
     return {
       studios: [],
-      currentPage: normalizedOptions.page,
+      currentPage: page,
       totalPages: 0,
       totalVideos: 0,
-      limit: normalizedOptions.limit,
+      limit,
     };
   }
 };
 
 // =========================================================================
-// 4. DIRECT DB QUERY: STUDIO PROFILE HEADER (Includes Dynamic SEO Fallbacks)
+// 2. DIRECT DB QUERY: STUDIO PROFILE HEADER
 // =========================================================================
 
 const fetchStudioHeaderFromDB = async (
@@ -242,7 +196,7 @@ const fetchStudioHeaderFromDB = async (
     isDeleted: false,
     status: "active",
   })
-    .maxTimeMS(2000)
+    .maxTimeMS(4000)
     .select(
       "_id name slug description isPublic isActive media metadata seo createdAt",
     )
@@ -253,10 +207,7 @@ const fetchStudioHeaderFromDB = async (
   const siteName = SITE_CONFIG.name;
   const formattedName = toTitleCase(studio.name);
 
-  // 1. Dynamic SEO title fallback
   const fallbackTitle = `${formattedName} - Official Studio Channel & Full HD Videos | ${siteName}`;
-
-  // 2. Dynamic SEO description fallback
   const cleanDescription = studio.description?.trim();
   const fallbackDescription = cleanDescription
     ? cleanDescription.length > 160
@@ -264,7 +215,6 @@ const fetchStudioHeaderFromDB = async (
       : cleanDescription
     : `Watch full-length HD & 4K scenes from ${formattedName}. Explore all official releases, exclusive studio videos, and latest updates on ${siteName}.`;
 
-  // 3. Dynamic SEO keywords fallback
   const autoKeywords = Array.from(
     new Set(
       [
@@ -308,19 +258,12 @@ const fetchStudioHeaderFromDB = async (
   };
 };
 
-// =========================================================================
-// 5. CACHED WRAPPERS: HEADER (FOR SEO) & FULL STUDIO PROFILE DETAILS
-// =========================================================================
-
-/**
- * Internal cached reader invoked only after slug validation succeeds.
- */
 async function readCachedStudioHeader(
   normalizedSlug: string,
 ): Promise<StudioHeaderData | null> {
   const getCachedStudioHeader = unstable_cache(
     fetchStudioHeaderFromDB,
-    ["studio-profile-header"],
+    ["studio-profile-header-v2", normalizedSlug],
     {
       revalidate: 3600,
       tags: [CACHE_TAGS.STUDIOS, CACHE_TAGS.studioProfile(normalizedSlug)],
@@ -338,10 +281,6 @@ async function readCachedStudioHeader(
   }
 }
 
-/**
- * Lightweight cached lookup for studio metadata and OpenGraph tags
- * without querying the paginated video collection.
- */
 export const getStudioHeaderBySlug = async (
   slug: string,
 ): Promise<StudioHeaderData | null> => {
@@ -360,9 +299,6 @@ export const getStudioHeaderBySlug = async (
   return readCachedStudioHeader(normalizedSlug);
 };
 
-/**
- * Fetches full studio profile header details alongside paginated studio videos.
- */
 export const getStudioProfileDetails = async (
   options: GetStudioProfileOptions,
 ): Promise<(IStudioProfile & StudioHeaderData) | null> => {

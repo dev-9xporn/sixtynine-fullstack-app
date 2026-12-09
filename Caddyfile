@@ -1,28 +1,36 @@
+{
+	admin off
+	auto_https off
+}
+
 :80 {
 	encode zstd gzip
 
-	# Next.js static assets — browser & Cloudflare edge cache for 1 year
+	# 1. Next.js immutable static assets — 1 year browser & Cloudflare edge cache
 	@next_static path /_next/static/*
 	header @next_static Cache-Control "public, max-age=31536000, immutable"
 
-	# Public static files (icons, lottie, svg, images)
-	@public_assets path /animations/* /images/* /favicon.ico /logo.png /brand-cover.jpg
+	# 2. Public static assets — 1 day cache + 7 days stale-while-revalidate
+	@public_assets path /animations/* /images/* /favicon.ico /logo.png /brand-cover.jpg /robots.txt
 	header @public_assets Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
 
-	# API & video streaming endpoints — never cache
+	# 3. API endpoints — never cache
 	@no_cache path /api/*
 	header @no_cache Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate"
 
-	# Load balance traffic evenly (round_robin) across the 2 web:3000 replicas
-	reverse_proxy web:3000 {
-		lb_policy round_robin
-		health_uri /
-		health_interval 15s
-		health_timeout 5s
+	# 4. Dynamic DNS discovery + true round_robin load balancing across all `web` replicas
+	reverse_proxy {
+		dynamic a web 3000
 
-		header_up Host {host}
-		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
-		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		lb_policy round_robin
+		lb_retries 2
+		fail_duration 10s
+		max_fails 2
+
+		header_up X-Real-IP {http.request.header.CF-Connecting-IP:remote_host}
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP:remote_host}
+		header_up X-Forwarded-Proto https
+
 		flush_interval -1
 	}
 }

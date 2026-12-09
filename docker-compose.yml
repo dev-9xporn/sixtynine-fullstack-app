@@ -28,7 +28,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://127.0.0.1:3000/",
+          "http://127.0.0.1:3000/robots.txt",
         ]
       interval: 30s
       timeout: 5s
@@ -41,7 +41,6 @@ services:
         max-file: "3"
     networks:
       - sixtynine-internal
-      - sixtynine-network
 
   caddy:
     image: caddy:2-alpine
@@ -66,7 +65,7 @@ services:
       - "traefik.http.routers.sixtynine-web.priority=10"
       - "traefik.http.routers.sixtynine-web.service=sixtynine-web"
 
-      # 2. Video API router (Priority 30 — Completely exempt from rate limits so playback never blocks)
+      # 2. Video API router (Priority 30 — Exempt from rate limits)
       - "traefik.http.routers.sixtynine-video-api.rule=(Host(`9xporn.com`) || Host(`www.9xporn.com`)) && PathPrefix(`/api/v1/videos`)"
       - "traefik.http.routers.sixtynine-video-api.entrypoints=websecure"
       - "traefik.http.routers.sixtynine-video-api.tls=true"
@@ -74,7 +73,7 @@ services:
       - "traefik.http.routers.sixtynine-video-api.priority=30"
       - "traefik.http.routers.sixtynine-video-api.service=sixtynine-web"
 
-      # 3. All other /api/* routes (Priority 20 — Rate limited: 60 requests per 10 seconds)
+      # 3. All other /api/* routes (Priority 20 — Rate limited: 60 req/10s)
       - "traefik.http.routers.sixtynine-api.rule=(Host(`9xporn.com`) || Host(`www.9xporn.com`)) && PathPrefix(`/api`)"
       - "traefik.http.routers.sixtynine-api.entrypoints=websecure"
       - "traefik.http.routers.sixtynine-api.tls=true"

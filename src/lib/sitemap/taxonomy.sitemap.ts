@@ -26,10 +26,11 @@ export async function getAllCategoriesForSitemap(): Promise<
         isApproved: { $ne: false },
       },
     },
-    { $unwind: "$categories" },
+    { $project: { "category.id": 1, _id: 0 } },
+    { $unwind: "$category" },
     {
       $group: {
-        _id: "$categories",
+        _id: "$category.id",
         count: { $sum: 1 },
       },
     },
@@ -77,6 +78,7 @@ export async function getAllStudiosForSitemap(): Promise<
         isApproved: { $ne: false },
       },
     },
+    { $project: { playlists: 1, _id: 0 } },
     { $unwind: "$playlists" },
     {
       $group: {

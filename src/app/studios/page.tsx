@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { StudioGridContent } from "@/components/studios/StudioGridContent";
 import { PageWrapper } from "@/components/common/PageWrapper";
 import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
@@ -6,15 +7,43 @@ import { SITE_CONFIG } from "@/constants/siteConfig";
 import { getGridStudios } from "@/services/studio.service";
 import { constructMetadata } from "@/utils/seo";
 
-/** Enable Incremental Static Regeneration (ISR) with a 60-second revalidation window. */
-export const revalidate = 60;
+interface StudiosPageProps {
+  searchParams: Promise<{
+    letter?: string;
+    page?: string;
+  }>;
+}
 
 const itemsPerPage = PAGINATION_CONFIG.STUDIOS_GRID_LIMIT;
+const VALID_LETTERS = new Set([
+  "ALL",
+  "#",
+  ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""),
+]);
 
-/**
- * Generates canonical SEO metadata and keywords for the main studios directory.
- */
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({
+  searchParams,
+}: StudiosPageProps): Promise<Metadata> {
+  const params = await searchParams;
+  const letter = (params.letter || "ALL").trim().toUpperCase();
+  const page = Math.max(1, Math.floor(Number(params.page) || 1));
+
+  const isDefaultCanonical = letter === "ALL" && page === 1;
+
+  if (!isDefaultCanonical) {
+    const label =
+      letter !== "ALL" && VALID_LETTERS.has(letter)
+        ? `Studios Starting With "${letter}"`
+        : "All Studios";
+
+    return constructMetadata({
+      title: `${label}${page > 1 ? ` - Page ${page}` : ""} | ${SITE_CONFIG.name}`,
+      description: `Browse ${label.toLowerCase()} on ${SITE_CONFIG.name}. Stream full-length HD & 4K scenes.`,
+      path: "/studios",
+      noIndex: true,
+    });
+  }
+
   return constructMetadata({
     title: "Top Adult Studios & Exclusive Production Channels",
     description: `Browse official adult studios, networks, and exclusive production channels on ${SITE_CONFIG.name}. Stream full-length HD & 4K scenes from verified brands.`,
@@ -30,18 +59,23 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-/**
- * Main Studios Directory Page (Page 1, All Letters)
- * Injects CollectionPage JSON-LD structured data and streams initial studio cards.
- */
-export default async function StudiosPage() {
-  const studiosPromise = getGridStudios({
+export default async function StudiosPage({ searchParams }: StudiosPageProps) {
+  const params = await searchParams;
+  const rawLetter = (params.letter || "ALL").trim().toUpperCase();
+  const currentPage = Math.max(1, Math.floor(Number(params.page) || 1));
+
+  const selectedLetter = VALID_LETTERS.has(rawLetter) ? rawLetter : "ALL";
+
+  if (selectedLetter === "ALL" && currentPage > 1) {
+    redirect(`/studios/page/${currentPage}`);
+  }
+
+  const data = await getGridStudios({
     limit: itemsPerPage,
-    page: 1,
-    letter: "ALL",
+    page: currentPage,
+    letter: selectedLetter,
   });
 
-  // Schema.org CollectionPage structured data for the studio directory
   const collectionJsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -53,19 +87,16 @@ export default async function StudiosPage() {
 
   return (
     <PageWrapper>
-      {/* Escape `<` to prevent premature script tag termination */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(collectionJsonLd).replace(/</g, "\\u003c"),
-        }}
-      />
+      {selectedLetter === "ALL" && currentPage === 1 && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(collectionJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
 
-      <StudioGridContent
-        studiosPromise={studiosPromise}
-        selectedLetter="ALL"
-        currentPage={1}
-      />
+      <StudioGridContent initialData={data} selectedLetter={selectedLetter} />
     </PageWrapper>
   );
 }

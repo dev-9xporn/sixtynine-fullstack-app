@@ -10,7 +10,7 @@ import {
 import { SITE_CONFIG } from "@/constants/siteConfig";
 
 /** Force dynamic rendering and revalidate sitemap segments every hour. */
-export const dynamic = "force-dynamic";
+
 export const revalidate = 3600;
 
 const BASE_URL = SITE_CONFIG.url.replace(/\/+$/, "");

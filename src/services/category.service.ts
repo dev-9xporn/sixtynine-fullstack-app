@@ -12,10 +12,6 @@ import { getStorageFileUrl } from "@/utils/url";
 import { Types } from "mongoose";
 import { CACHE_TAGS } from "@/constants/cacheTags";
 
-// =========================================================================
-// 1. TYPES & SECURITY HELPERS
-// =========================================================================
-
 export interface GetCategoriesOptions {
   limit?: number;
   page?: number;
@@ -37,32 +33,30 @@ function escapeRegex(text: string): string {
 }
 
 // =========================================================================
-// 2. DIRECT DB QUERY: GET CATEGORIES (Throws on DB Error so errors aren't cached)
+// 1. DIRECT DB QUERY: GET CATEGORIES (Optimized Projection & Deterministic Cache)
 // =========================================================================
 
 const fetchCategoriesFromDB = async (
-  options: Required<GetCategoriesOptions>,
+  limit: number,
+  page: number,
+  letter: string,
 ): Promise<CategoriesPaginated> => {
   await connectDB();
-
-  const { limit, page, letter } = options;
   const skip = (page - 1) * limit;
 
   const query: Record<string, unknown> = {};
 
   if (letter && letter !== "ALL") {
-    if (letter === "#") {
-      query.name = { $regex: /^[^a-zA-Z]/ };
-    } else {
-      query.name = { $regex: `^${escapeRegex(letter)}`, $options: "i" };
-    }
+    query.name =
+      letter === "#"
+        ? { $regex: /^[^a-zA-Z]/ }
+        : { $regex: `^${escapeRegex(letter)}`, $options: "i" };
   }
 
-  // 1. Total count & paginated categories in parallel
   const [totalItems, categories] = await Promise.all([
-    Category.countDocuments(query).maxTimeMS(2000),
+    Category.countDocuments(query).maxTimeMS(4000),
     Category.find(query)
-      .maxTimeMS(2000)
+      .maxTimeMS(4000)
       .sort({ priority: -1, name: 1 })
       .skip(skip)
       .limit(limit)
@@ -84,7 +78,7 @@ const fetchCategoriesFromDB = async (
     (cat) => new Types.ObjectId(cat._id.toString()),
   );
 
-  // 2. Aggregate actual published media count
+  // Project only category field before $unwind to drastically lower RAM & CPU load
   const mediaCounts = await Media.aggregate([
     {
       $match: {
@@ -93,26 +87,18 @@ const fetchCategoriesFromDB = async (
         isDeleted: false,
       },
     },
+    { $project: { "category.id": 1, _id: 0 } },
     { $unwind: "$category" },
-    {
-      $match: {
-        "category.id": { $in: categoryIds },
-      },
-    },
-    {
-      $group: {
-        _id: "$category.id",
-        count: { $sum: 1 },
-      },
-    },
-  ]).option({ maxTimeMS: 2500 });
+    { $match: { "category.id": { $in: categoryIds } } },
+    { $group: { _id: "$category.id", count: { $sum: 1 } } },
+  ]).option({ maxTimeMS: 5000 });
 
   const countMap = new Map<string, number>();
-  mediaCounts.forEach((item) => {
+  for (const item of mediaCounts) {
     if (item._id) {
       countMap.set(item._id.toString(), item.count);
     }
-  });
+  }
 
   const formattedCategories: ICategoryBase[] = categories.map((cat) => ({
     id: cat._id.toString(),
@@ -130,10 +116,10 @@ const fetchCategoriesFromDB = async (
   };
 };
 
-// Cached wrapper
+// ✅ Primitive arguments guarantee deterministic cache keys
 const getCachedCategories = unstable_cache(
   fetchCategoriesFromDB,
-  ["categories-list"],
+  ["categories-list-v2"],
   {
     revalidate: 300,
     tags: [CACHE_TAGS.CATEGORIES, CACHE_TAGS.VIDEOS],
@@ -152,46 +138,43 @@ export const getCategories = async (
       ? rawLetter
       : "ALL";
 
-  const normalizedOptions: Required<GetCategoriesOptions> = {
-    limit: Math.min(Math.max(1, Math.floor(options.limit || 12)), 100),
-    page: Math.max(1, Math.floor(options.page || 1)),
-    letter: normalizedLetter,
-  };
+  const limit = Math.min(Math.max(1, Math.floor(options.limit || 12)), 100);
+  const page = Math.max(1, Math.floor(options.page || 1));
 
-  if (normalizedOptions.page > MAX_PAGE_NUMBER) {
+  if (page > MAX_PAGE_NUMBER) {
     return {
       categories: [],
       totalItems: 0,
       totalPages: 0,
-      currentPage: normalizedOptions.page,
-      itemsPerPage: normalizedOptions.limit,
+      currentPage: page,
+      itemsPerPage: limit,
     };
   }
 
   try {
-    return await getCachedCategories(normalizedOptions);
+    return await getCachedCategories(limit, page, normalizedLetter);
   } catch (error) {
     console.error("Failed to fetch categories:", error);
     return {
       categories: [],
       totalItems: 0,
       totalPages: 0,
-      currentPage: normalizedOptions.page,
-      itemsPerPage: normalizedOptions.limit,
+      currentPage: page,
+      itemsPerPage: limit,
     };
   }
 };
 
 // =========================================================================
-// 3. DIRECT DB QUERY: FEATURED / TRENDING / MOST VIDEOS CATEGORIES
+// 2. DIRECT DB QUERY: FEATURED / TRENDING CATEGORIES
 // =========================================================================
 
 const fetchFeaturedOrTrendingCategoriesFromDB = async (
-  options: Required<GetFeaturedCategoriesOptions>,
+  limit: number,
+  type: string,
+  sortBy: string,
 ): Promise<IFeaturedCategory[]> => {
   await connectDB();
-
-  const { limit, type, sortBy } = options;
 
   let filterQuery: Record<string, unknown> = {};
   if (type === "featured") {
@@ -203,7 +186,7 @@ const fetchFeaturedOrTrendingCategoriesFromDB = async (
   }
 
   const rawCategories = await Category.find(filterQuery)
-    .maxTimeMS(2000)
+    .maxTimeMS(4000)
     .select("_id name slug image videoCount priority isFeatured isTrending")
     .lean();
 
@@ -221,12 +204,17 @@ const fetchFeaturedOrTrendingCategoriesFromDB = async (
         isDeleted: false,
       },
     },
-    { $unwind: "$category" },
     {
-      $match: {
-        "category.id": { $in: allCategoryIds },
+      $project: {
+        "category.id": 1,
+        createdAt: 1,
+        "thumbnails.grid.key": 1,
+        "thumbnails.selected.key": 1,
+        _id: 0,
       },
     },
+    { $unwind: "$category" },
+    { $match: { "category.id": { $in: allCategoryIds } } },
     { $sort: { createdAt: -1 } },
     {
       $group: {
@@ -246,18 +234,18 @@ const fetchFeaturedOrTrendingCategoriesFromDB = async (
         candidateThumbnails: { $slice: ["$candidateThumbnails", 15] },
       },
     },
-  ]).option({ maxTimeMS: 2500 });
+  ]).option({ maxTimeMS: 5000 });
 
   const statsMap = new Map<string, { count: number; thumbnails: string[] }>();
 
-  mediaStats.forEach((item) => {
+  for (const item of mediaStats) {
     if (item._id) {
       statsMap.set(item._id.toString(), {
         count: item.actualVideoCount || 0,
         thumbnails: (item.candidateThumbnails || []).filter(Boolean),
       });
     }
-  });
+  }
 
   const sortedCategories = rawCategories
     .map((cat) => {
@@ -289,11 +277,11 @@ const fetchFeaturedOrTrendingCategoriesFromDB = async (
     .slice(0, limit);
 
   const usedImageKeys = new Set<string>();
-  sortedCategories.forEach((cat) => {
+  for (const cat of sortedCategories) {
     if (cat.image?.key) {
       usedImageKeys.add(cat.image.key);
     }
-  });
+  }
 
   return sortedCategories.map((cat) => {
     let chosenImageKey: string | null = cat.image?.key || null;
@@ -323,10 +311,9 @@ const fetchFeaturedOrTrendingCategoriesFromDB = async (
   });
 };
 
-// Cached wrapper
 const getCachedFeaturedOrTrendingCategories = unstable_cache(
   fetchFeaturedOrTrendingCategoriesFromDB,
-  ["featured-trending-categories"],
+  ["featured-trending-categories-v2"],
   {
     revalidate: 300,
     tags: [CACHE_TAGS.CATEGORIES, CACHE_TAGS.VIDEOS],
@@ -342,15 +329,14 @@ export const getFeaturedOrTrendingCategories = async (
     options.sortBy && ALLOWED_SORT_BY.has(options.sortBy)
       ? options.sortBy
       : "videoCount";
-
-  const normalizedOptions: Required<GetFeaturedCategoriesOptions> = {
-    limit: Math.min(Math.max(1, Math.floor(options.limit || 12)), 100),
-    type: normalizedType,
-    sortBy: normalizedSortBy,
-  };
+  const limit = Math.min(Math.max(1, Math.floor(options.limit || 12)), 100);
 
   try {
-    return await getCachedFeaturedOrTrendingCategories(normalizedOptions);
+    return await getCachedFeaturedOrTrendingCategories(
+      limit,
+      normalizedType,
+      normalizedSortBy,
+    );
   } catch (error) {
     console.error("Failed to fetch featured/trending categories:", error);
     return [];
