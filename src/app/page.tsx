@@ -16,7 +16,7 @@ export const revalidate = 60;
 export async function generateMetadata(): Promise<Metadata> {
   return constructMetadata({
     title: "Watch Free HD & 4K Adult Videos Online",
-    description: `Enjoy free, instant access to full-length HD and 4K adult videos on ${SITE_CONFIG.name}. Explore thousands of fresh scenes featuring popular stars, rising creators, and top production studios. With smooth playback across any device and new releases added every single day, finding your favorite entertainment has never been easier or faster.`,
+    description: `Watch free HD and 4K adult videos on ${SITE_CONFIG.name}. Browse thousands of full scenes, popular stars, and top studios with daily updates.`,
     path: "/",
   });
 }
