@@ -9,18 +9,17 @@ import {
 } from "@/lib/sitemap";
 import { SITE_CONFIG } from "@/constants/siteConfig";
 
-/** Force dynamic rendering and revalidate sitemap segments every hour. */
-
+/** Force dynamic rendering so static.xml is not locked to empty build-time routes, while caching for 1 hour. */
+export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
 const BASE_URL = SITE_CONFIG.url.replace(/\/+$/, "");
 const URLS_PER_SITEMAP = 5000;
 
-/** Canonical preset video feed slugs under `/videos/[slug]`. */
+/** Canonical preset video feed slugs under `/videos/[slug]` (excludes `/videos/latest` which redirects to `/`). */
 const PRESET_VIDEO_FEEDS = [
   "trending",
   "most-liked",
-  "latest",
   "longest",
   "shortest",
   "oldest",
