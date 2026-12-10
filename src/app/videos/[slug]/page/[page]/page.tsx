@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getGridVideos, VideoSortBy } from "@/services/video.service";
-import { getFeaturedOrTrendingCategories } from "@/services/category.service";
-import type { CategoryItem } from "@/components/common/CategoryRowScroller";
 import VideoListingClient from "@/components/video/VideoListingClient";
 import { PAGINATION_CONFIG } from "@/constants/paginationConfig";
 import { SITE_CONFIG } from "@/constants/siteConfig";
@@ -19,7 +17,6 @@ const itemsPerPage = PAGINATION_CONFIG.GRID_VIDEOS_LIMIT;
 
 /** Maps URL feed slugs to display titles and backend sort enums. */
 const SORT_MAP: Record<string, { title: string; sortBy: VideoSortBy }> = {
-  latest: { title: "Latest Videos", sortBy: VideoSortBy.LATEST },
   trending: { title: "Trending Videos", sortBy: VideoSortBy.TRENDING },
   "most-viewed": {
     title: "Most Viewed Videos",
@@ -30,36 +27,6 @@ const SORT_MAP: Record<string, { title: string; sortBy: VideoSortBy }> = {
   shortest: { title: "Shortest Videos", sortBy: VideoSortBy.SHORTEST },
   oldest: { title: "Oldest Videos", sortBy: VideoSortBy.OLDEST },
 };
-
-/**
- * Fetches top categories for the horizontal category scroller on the listing view.
- */
-async function fetchCategories(): Promise<CategoryItem[]> {
-  const categories = await getFeaturedOrTrendingCategories({
-    limit: PAGINATION_CONFIG.HOME_CATEGORY_LIMIT,
-    type: "all",
-    sortBy: "videoCount",
-  });
-
-  return categories.map((cat) => ({
-    id: cat.id,
-    name: cat.name,
-    slug: cat.slug,
-  }));
-}
-
-/**
- * Pre-renders the first few paginated `latest` video pages at build time
- * to speed up initial navigation.
- */
-export function generateStaticParams() {
-  return [
-    { slug: "latest", page: "2" },
-    { slug: "latest", page: "3" },
-    { slug: "latest", page: "4" },
-    { slug: "latest", page: "5" },
-  ];
-}
 
 /**
  * Generates no-indexed SEO metadata for paginated sort feed pages
@@ -73,6 +40,16 @@ export async function generateMetadata({
     .trim()
     .toLowerCase();
   const currentPage = Math.max(1, Math.floor(Number(page) || 1));
+
+  if (normalizedSlug === "latest") {
+    return constructMetadata({
+      title: `Latest Videos - Page ${currentPage}`,
+      description: `Browse the latest HD & 4K videos on ${SITE_CONFIG.name} - Page ${currentPage}.`,
+      path: currentPage > 1 ? `/page/${currentPage}` : "/",
+      noIndex: true,
+    });
+  }
+
   const preset = SORT_MAP[normalizedSlug];
 
   if (!preset) {
@@ -94,8 +71,8 @@ export async function generateMetadata({
 
 /**
  * Paginated Video Sort Feed Page (Page 2+)
- * Validates the sort preset and page number, redirects page 1 to the canonical
- * feed URL, and renders the paginated video grid.
+ * Redirects `latest` to `/page/[page]`, validates the sort preset and page number,
+ * and renders the paginated video grid.
  */
 export default async function SortPaginatedPage({
   params,
@@ -105,27 +82,35 @@ export default async function SortPaginatedPage({
     .trim()
     .toLowerCase();
   const currentPage = Math.floor(Number(page));
-  const preset = SORT_MAP[normalizedSlug];
 
-  if (!preset || !Number.isFinite(currentPage) || currentPage < 1) {
+  if (!Number.isFinite(currentPage) || currentPage < 1) {
     notFound();
   }
 
-  // Redirect page 1 to the canonical root or sort feed URL
-  if (currentPage === 1) {
-    redirect(normalizedSlug === "latest" ? "/" : `/videos/${normalizedSlug}`);
+  // Redirect legacy `/videos/latest/page/[page]` URLs to the clean home pagination `/page/[page]`
+  if (normalizedSlug === "latest") {
+    redirect(currentPage > 1 ? `/page/${currentPage}` : "/");
   }
 
-  const isLatest = normalizedSlug === "latest";
+  const preset = SORT_MAP[normalizedSlug];
+  if (!preset) {
+    notFound();
+  }
 
-  const [videoResponse, categories] = await Promise.all([
-    getGridVideos({
-      limit: isLatest ? PAGINATION_CONFIG.HOME_VIDEOS_LIMIT : itemsPerPage,
-      page: currentPage,
-      sortBy: preset.sortBy,
-    }),
-    isLatest ? fetchCategories() : Promise.resolve(undefined),
-  ]);
+  // Redirect page 1 to the canonical sort feed URL
+  if (currentPage === 1) {
+    redirect(
+      normalizedSlug === "most-viewed"
+        ? "/most-viewed"
+        : `/videos/${normalizedSlug}`,
+    );
+  }
+
+  const videoResponse = await getGridVideos({
+    limit: itemsPerPage,
+    page: currentPage,
+    sortBy: preset.sortBy,
+  });
 
   if (videoResponse.videos.length === 0) {
     notFound();
@@ -134,9 +119,8 @@ export default async function SortPaginatedPage({
   return (
     <div className="pt-4">
       <VideoListingClient
-        initialCategories={categories}
         initialVideoResponse={videoResponse}
-        headerTitle={isLatest ? undefined : preset.title}
+        headerTitle={preset.title}
       />
     </div>
   );

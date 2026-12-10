@@ -73,9 +73,9 @@ export default function VideoListingClient({
       return;
     }
 
-    // 4. Home feed (`/`) or paginated latest feed (`/videos/latest/page/[page]`)
-    if (pathname === "/" || pathname.startsWith("/videos/latest")) {
-      navigateSmoothly(page > 1 ? `/videos/latest/page/${page}` : "/");
+    // 4. Home feed (`/`) or paginated home feed (`/page/[page]`)
+    if (pathname === "/" || pathname.startsWith("/page/")) {
+      navigateSmoothly(page > 1 ? `/page/${page}` : "/");
       return;
     }
 
