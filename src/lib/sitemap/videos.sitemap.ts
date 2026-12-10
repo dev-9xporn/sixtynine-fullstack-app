@@ -40,9 +40,14 @@ interface LeanSitemapVideo {
   };
 }
 
+/**
+ * Escapes XML special characters safely without double-encoding existing entities
+ * and strips invalid XML 1.0 control characters.
+ */
 function escapeXml(unsafe: string): string {
   return unsafe
-    .replace(/&/g, "&amp;")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")

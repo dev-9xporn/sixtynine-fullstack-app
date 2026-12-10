@@ -38,7 +38,11 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: `${baseUrl}/sitemap/static.xml`,
+    sitemap: [
+      `${baseUrl}/sitemap/static.xml`,
+      `${baseUrl}/sitemap/models-0.xml`,
+      `${baseUrl}/sitemap/videos-0.xml`,
+    ],
     host: baseUrl,
   };
 }
