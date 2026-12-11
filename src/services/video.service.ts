@@ -161,7 +161,7 @@ const fetchGridVideosFromDB = async (
       filterQuery.playlists = playlist._id;
     }
 
-    // ✅ Multi-entity Search: Matches Title, Tags, Category, Model Name, or Studio Name
+    // Multi-entity Search: Matches Title, Tags, Category, Model Name, or Studio Name
     if (searchQuery) {
       const regex = new RegExp(escapeRegex(searchQuery), "i");
 
@@ -276,10 +276,10 @@ const fetchGridVideosFromDB = async (
   };
 };
 
-// ✅ Primitive arguments guarantee deterministic cache keys in Next.js
+// Module-level cache definition (Next.js automatically hashes all primitive arguments into the cache key)
 const getCachedGridVideos = unstable_cache(
   fetchGridVideosFromDB,
-  ["grid-videos-v2"],
+  ["grid-videos-v3"],
   {
     revalidate: 60,
     tags: [CACHE_TAGS.VIDEOS],
@@ -356,25 +356,7 @@ export async function getGridVideos(
   }
 
   try {
-    const cacheKeyParts = [
-      "grid-videos-v3",
-      `cat:${categorySlug || "none"}`,
-      `per:${personSlug || "none"}`,
-      `pl:${playlistSlug || "none"}`,
-      `tag:${tagSlug || "none"}`,
-      `sel:${selectedType}:${selectedSlug || "none"}`,
-      `sort:${validSortBy}`,
-      `limit:${rawLimit}`,
-      `page:${rawPage}`,
-      `ex:${excludeId || "none"}`,
-    ];
-
-    const getCachedGrid = unstable_cache(fetchGridVideosFromDB, cacheKeyParts, {
-      revalidate: 60,
-      tags: [CACHE_TAGS.VIDEOS],
-    });
-
-    const result = await getCachedGrid(
+    const result = await getCachedGridVideos(
       categorySlug,
       personSlug,
       playlistSlug,

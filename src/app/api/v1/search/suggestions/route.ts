@@ -72,11 +72,17 @@ function escapeRegex(text: string): string {
   return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
 }
 
-function extractFirstWord(raw: string): string {
-  const cleaned = raw.trim().replace(/\s+/g, " ");
-  if (!cleaned) return "";
-  const firstWord = cleaned.split(" ")[0] || "";
-  return firstWord.slice(0, 40).trim();
+/**
+ * Sanitizes and normalizes multi-word search queries safely (max 60 chars)
+ * without truncating after the first word.
+ */
+function sanitizeSearchQuery(raw: string): string {
+  return raw
+    .replace(/[\x00-\x1F\x7F]/g, "") // Strip control characters
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 60)
+    .trim();
 }
 
 export async function GET(request: NextRequest) {
@@ -97,8 +103,8 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const rawQuery = searchParams.get("q") || "";
 
-    // 1. Extract only the first keyword from the query
-    const keyword = extractFirstWord(rawQuery);
+    // 1. Preserve full multi-word phrase safely (e.g., "Angel Youngs", "Big Tits")
+    const keyword = sanitizeSearchQuery(rawQuery);
     const normalizedKey = keyword.toLowerCase();
 
     // 2. Parse limit with NaN safety (capped between 1 and 10)
@@ -145,6 +151,8 @@ export async function GET(request: NextRequest) {
 
     const mediaLimit = Math.ceil(limit * 0.6);
     const secondaryLimit = Math.max(2, Math.floor(limit * 0.4));
+    const metricField =
+      process.env.POPULAR_SORT_MODE === "real" ? "views.real" : "views.initial";
 
     // 5. Parallel DB queries with proper sorting and maxTimeMS guard
     const [mediaResults, personResults, playlistResults] = await Promise.all([
@@ -158,7 +166,7 @@ export async function GET(request: NextRequest) {
         ],
       })
         .select("_id title slug thumbnails.grid.key thumbnails.selected.key")
-        .sort({ "views.real": -1, createdAt: -1 })
+        .sort({ [metricField]: -1, createdAt: -1 })
         .limit(mediaLimit)
         .maxTimeMS(2000)
         .lean<IMediaQueryResult[]>(),
