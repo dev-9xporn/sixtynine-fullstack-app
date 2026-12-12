@@ -104,8 +104,13 @@ export async function generateMetadata({
     ),
   );
 
+  const fallbackTitle =
+    media.title.length < 40
+      ? `${media.title} - Watch Free HD & 4K Video`
+      : media.title;
+
   return constructMetadata({
-    title: media.seo?.metaTitle?.trim() || media.title,
+    title: media.seo?.metaTitle?.trim() || fallbackTitle,
     description: resolvedDescription,
     path: canonicalPath,
     image: media.thumbnailUrl,

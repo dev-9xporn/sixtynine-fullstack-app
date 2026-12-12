@@ -91,7 +91,9 @@ const SORT_SLUGS: Record<string, SortPresetConfig> = {
 };
 
 export function generateStaticParams() {
-  return Object.keys(SORT_SLUGS).map((slug) => ({ slug }));
+  return Object.keys(SORT_SLUGS)
+    .filter((slug) => slug !== "most-viewed")
+    .map((slug) => ({ slug }));
 }
 
 function normalizeSlug(rawSlug: string): string {
@@ -117,7 +119,7 @@ export async function generateMetadata({
   }
 
   return constructMetadata({
-    title: `${preset.title} | HD & 4K Streams`,
+    title: `${preset.title} - Free HD & 4K Streams Online`,
     description: preset.description,
     path: `/videos/${normalizedSlug}`,
     keywords: preset.keywords,

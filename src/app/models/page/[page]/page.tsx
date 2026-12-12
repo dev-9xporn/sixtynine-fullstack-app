@@ -17,7 +17,16 @@ export async function generateMetadata({
   params,
 }: ModelsPaginatedPageProps): Promise<Metadata> {
   const { page } = await params;
-  const currentPage = Math.max(1, Math.floor(Number(page) || 1));
+  const currentPage = Math.floor(Number(page));
+
+  if (!Number.isFinite(currentPage) || currentPage < 2) {
+    return constructMetadata({
+      title: "Page Not Found",
+      description: `The requested page could not be found on ${SITE_CONFIG.name}.`,
+      path: "/models",
+      noIndex: true,
+    });
+  }
 
   return constructMetadata({
     title: `Featured Adult Models & Creators - Page ${currentPage}`,

@@ -11,11 +11,11 @@ import { constructMetadata } from "@/utils/seo";
 export const revalidate = 60;
 
 /**
- * Generates home page SEO metadata; RootLayout appends the site name via `title.template`.
+ * Generates home page SEO metadata; optimized to 50-60 characters for search engines.
  */
 export async function generateMetadata(): Promise<Metadata> {
   return constructMetadata({
-    title: "Watch Free HD & 4K Adult Videos Online",
+    title: `Watch Free HD & 4K Adult Videos & Full Scenes | ${SITE_CONFIG.name}`,
     description: `Watch free HD and 4K adult videos on ${SITE_CONFIG.name}. Browse thousands of full scenes, popular stars, and top studios with daily updates.`,
     path: "/",
   });
@@ -56,7 +56,7 @@ export default async function HomePage() {
     <div className="pt-4">
       {/* Screen-reader H1 for primary page heading hierarchy */}
       <h1 className="sr-only">
-        Watch Free HD & 4K Adult Videos Online on {SITE_CONFIG.name}
+        Watch Free HD & 4K Adult Videos & Full Scenes on {SITE_CONFIG.name}
       </h1>
       <VideoListingClient
         initialCategories={categories}

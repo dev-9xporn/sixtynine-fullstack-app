@@ -45,8 +45,8 @@ export async function generateMetadata({
   }
 
   return constructMetadata({
-    title: `Watch Free HD & 4K Adult Videos - Page ${currentPage}`,
-    description: `Browse free HD and 4K adult videos on ${SITE_CONFIG.name} - Page ${currentPage}.`,
+    title: `Watch Free HD & 4K Adult Videos - Page ${currentPage} | ${SITE_CONFIG.name}`,
+    description: `Browse free HD and 4K adult videos and full scenes on ${SITE_CONFIG.name} - Page ${currentPage}.`,
     path: `/page/${currentPage}`,
     noIndex: true,
   });
@@ -82,7 +82,8 @@ export default async function HomePaginatedPage({
   return (
     <div className="pt-4">
       <h1 className="sr-only">
-        Watch Free HD & 4K Adult Videos Online - Page {currentPage}
+        Watch Free HD & 4K Adult Videos - Page {currentPage} on{" "}
+        {SITE_CONFIG.name}
       </h1>
       <VideoListingClient
         initialCategories={categories}

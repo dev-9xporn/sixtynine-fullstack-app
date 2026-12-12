@@ -17,7 +17,7 @@ const BASE_PATH = "/most-viewed";
 
 export async function generateMetadata(): Promise<Metadata> {
   return constructMetadata({
-    title: "Most Viewed Videos & Top Popular HD/4K Releases",
+    title: "Most Viewed Adult Videos & Top Popular HD/4K Releases",
     description: `Watch the most viewed videos, top trending hits, and fan-favorite HD & 4K releases on ${SITE_CONFIG.name}. Stream the highest-viewed scenes in ultra HD.`,
     path: BASE_PATH,
     keywords: [

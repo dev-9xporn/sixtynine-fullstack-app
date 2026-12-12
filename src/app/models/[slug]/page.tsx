@@ -42,7 +42,7 @@ export async function generateMetadata({
 
   const baseTitle =
     modelHeader.seo?.metaTitle ||
-    `${modelHeader.name} - Official Profile & HD Videos`;
+    `${modelHeader.name} - Official Profile, HD & 4K Videos`;
 
   return constructMetadata({
     title: baseTitle,
