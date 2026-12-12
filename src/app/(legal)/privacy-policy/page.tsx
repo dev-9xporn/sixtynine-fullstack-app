@@ -116,18 +116,18 @@ export default function PrivacyPolicyPage() {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div className="p-4 rounded-xl bg-card border border-border space-y-1">
-              <h3 className="font-semibold text-foreground text-sm">
+              <h2 className="font-semibold text-foreground text-sm">
                 Registered Members
-              </h3>
+              </h2>
               <p className="text-xs">
                 Users who interact via registration (e.g., uploading content or
                 commenting). Requires a valid email address and username.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-card border border-border space-y-1">
-              <h3 className="font-semibold text-foreground text-sm">
+              <h2 className="font-semibold text-foreground text-sm">
                 Browsers / Visitors
-              </h3>
+              </h2>
               <p className="text-xs">
                 Unregistered users. Data collected is restricted to cookies,
                 analytics devices, IP addresses, and referral URLs.
@@ -249,9 +249,9 @@ export default function PrivacyPolicyPage() {
         <section className="pt-6 border-t border-border">
           <div className="p-6 rounded-2xl bg-card border border-border flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="space-y-1 text-center sm:text-left">
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
+              <h2 className="text-base font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
                 <Mail className="w-4 h-4 text-primary" /> Privacy Inquiries
-              </h3>
+              </h2>
               <p className="text-xs text-muted-foreground">
                 Have questions or need to request account deletion?
               </p>

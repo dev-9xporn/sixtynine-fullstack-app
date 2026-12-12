@@ -26,20 +26,22 @@ export function constructMetadata({
 }: ConstructMetadataProps): Metadata {
   const siteName = SITE_CONFIG.name;
 
-  // Strip any trailing "| SiteName" suffix already present in database SEO titles
+  // Strip any trailing "| SiteName" or "- SiteName" suffix already present in database SEO titles
   const escapedSiteName = siteName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const siteSuffixRegex = new RegExp(`(\\s*\\|\\s*${escapedSiteName})+$`, "i");
+  const siteSuffixRegex = new RegExp(
+    `(\\s*[|\\-]\\s*${escapedSiteName})+$`,
+    "i",
+  );
   const cleanTitle = title.replace(siteSuffixRegex, "").trim();
 
-  // Construct full title for OpenGraph and Twitter cards (where Next.js title templates do not apply)
+  // Construct full title with site name guaranteed to appear only once
   const fullTitle = `${cleanTitle} | ${siteName}`;
   const resolvedImage = image?.trim() || SITE_CONFIG.defaultOgImage;
 
   return {
     metadataBase: new URL(SITE_CONFIG.url),
     title: {
-      default: cleanTitle,
-      template: `%s | ${siteName}`,
+      absolute: fullTitle,
     },
     description,
     keywords,

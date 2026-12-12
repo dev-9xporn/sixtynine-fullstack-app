@@ -43,9 +43,9 @@ export function EmptyState({
 
       {/* Heading & Description */}
       <div className="mx-auto max-w-sm space-y-1.5">
-        <h3 className="text-base font-bold text-foreground sm:text-lg">
+        <h2 className="text-base font-bold text-foreground sm:text-lg">
           {title}
-        </h3>
+        </h2>
         <p className="text-xs leading-relaxed text-muted-foreground/80 sm:text-sm">
           {description}
         </p>

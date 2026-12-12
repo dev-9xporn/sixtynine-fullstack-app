@@ -89,9 +89,9 @@ export function VideoCard({
 
       {/* Video Title, Studio/Performer Pills & Stats */}
       <div className="flex flex-col space-y-1.5 px-0.5 pt-2">
-        <h3 className="truncate text-xs leading-snug font-bold text-foreground transition-colors duration-200 group-hover:text-primary sm:text-sm">
+        <h2 className="truncate text-xs leading-snug font-bold text-foreground transition-colors duration-200 group-hover:text-primary sm:text-sm">
           {title}
-        </h3>
+        </h2>
 
         {(primaryStudio || visibleModels.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] leading-relaxed">

@@ -116,10 +116,10 @@ export default function ContactPage() {
 
           {/* Quick Legal Links Box */}
           <div className="p-6 rounded-2xl bg-muted/40 border border-border space-y-3 text-xs sm:text-sm">
-            <h3 className="font-semibold text-foreground flex items-center gap-2">
+            <h2 className="font-semibold text-foreground flex items-center gap-2">
               <HelpCircle className="w-4 h-4 text-primary" /> Looking for
               something specific?
-            </h3>
+            </h2>
             <p className="text-muted-foreground text-xs">
               To expedite your request, please check our relevant legal &
               compliance documentation:
@@ -164,9 +164,9 @@ export default function ContactPage() {
                 <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
-                <h3 className="text-xl font-bold text-foreground">
+                <h2 className="text-xl font-bold text-foreground">
                   Message Sent Successfully!
-                </h3>
+                </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
                   Thank you for reaching out. We have received your inquiry and
                   our support team will respond to your email shortly (typically

@@ -139,9 +139,9 @@ export default function Usc2257Page() {
                   <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
                     {item.step}
                   </span>
-                  <h3 className="font-semibold text-foreground text-sm">
+                  <h2 className="font-semibold text-foreground text-sm">
                     {item.title}
-                  </h3>
+                  </h2>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed pl-7">
                   {item.desc}
@@ -180,10 +180,10 @@ export default function Usc2257Page() {
         <section className="pt-6 border-t border-border">
           <div className="p-6 rounded-2xl bg-card border border-border flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="space-y-1.5 text-center sm:text-left">
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
+              <h2 className="text-base font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
                 <Mail className="w-4 h-4 text-primary" /> Compliance & 2257
                 Inquiries
-              </h3>
+              </h2>
               <p className="text-xs text-muted-foreground max-w-md">
                 For questions regarding 18 U.S.C. 2257 compliance, record
                 custodian location, or abuse reports, reach out to our team.

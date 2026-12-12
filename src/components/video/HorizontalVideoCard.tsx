@@ -84,9 +84,9 @@ export function HorizontalVideoCard({
       {/* Video Title, Studio/Model Attribution & Metrics */}
       <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
         <div className="space-y-1">
-          <h3 className="line-clamp-2 text-xs leading-snug font-bold text-foreground transition-colors duration-200 group-hover:text-primary sm:text-sm">
+          <h2 className="line-clamp-2 text-xs leading-snug font-bold text-foreground transition-colors duration-200 group-hover:text-primary sm:text-sm">
             {title}
-          </h3>
+          </h2>
 
           {(primaryStudio || visibleModels.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] leading-relaxed">

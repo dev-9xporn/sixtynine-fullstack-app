@@ -276,12 +276,12 @@ export function VideoActionsBar({
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
-                <h3
+                <h2
                   id="share-dialog-title"
                   className="text-base font-bold text-foreground"
                 >
                   Share
-                </h3>
+                </h2>
                 <p className="line-clamp-1 text-xs text-muted-foreground">
                   {videoTitle}
                 </p>

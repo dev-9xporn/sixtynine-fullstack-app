@@ -107,10 +107,10 @@ export default function DmcaPage() {
         {/* Contact Footer Card */}
         <div className="p-5 rounded-xl bg-card border border-border flex flex-col sm:flex-row items-center justify-between gap-4 pt-4">
           <div className="space-y-1 text-center sm:text-left">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
+            <h2 className="text-sm font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
               <Mail className="w-4 h-4 text-primary" /> Designated Copyright
               Agent
-            </h3>
+            </h2>
             <p className="text-xs text-muted-foreground">
               Email:{" "}
               <a

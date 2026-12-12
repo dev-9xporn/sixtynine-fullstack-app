@@ -187,10 +187,10 @@ export default function DisclaimerPage() {
         <section className="pt-6 border-t border-border">
           <div className="p-6 rounded-2xl bg-card border border-border flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="space-y-1 text-center sm:text-left">
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
+              <h2 className="text-base font-bold text-foreground flex items-center gap-2 justify-center sm:justify-start">
                 <Mail className="w-4 h-4 text-primary" /> Copyright or Legal
                 Inquiries
-              </h3>
+              </h2>
               <p className="text-xs text-muted-foreground">
                 To submit a takedown or legal inquiry, reach out to our team.
               </p>

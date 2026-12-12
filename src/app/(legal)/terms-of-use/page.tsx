@@ -136,9 +136,9 @@ export default function TermsPage() {
               3. Access & Content Viewing License
             </h2>
             <div className="space-y-2">
-              <h3 className="font-semibold text-foreground">
+              <h2 className="font-semibold text-foreground">
                 A. Personal Viewing License
-              </h3>
+              </h2>
               <p>
                 We grant you a non-exclusive, non-transferable, personal license
                 to stream and watch videos on {SITE_CONFIG.domain} for private,
@@ -146,9 +146,9 @@ export default function TermsPage() {
               </p>
             </div>
             <div className="space-y-2">
-              <h3 className="font-semibold text-foreground">
+              <h2 className="font-semibold text-foreground">
                 B. Restrictions on Video Content
-              </h3>
+              </h2>
               <p className="text-muted-foreground text-xs sm:text-sm">
                 You are strictly forbidden to download, re-upload, record,
                 redistribute, broadcast, or commercialize any video stream from

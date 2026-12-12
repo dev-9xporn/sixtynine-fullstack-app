@@ -152,13 +152,13 @@ export function DirectoryCard(props: DirectoryCardProps) {
 
       {/* BOTTOM OVERLAY METADATA */}
       <div className="absolute bottom-0 inset-x-0 p-2 sm:p-2.5 z-10 flex items-center justify-between gap-1.5 transition-transform duration-300 ease-out group-hover:translate-y-0.5">
-        <h3
+        <h2
           className={`text-xs sm:text-sm font-bold line-clamp-1 leading-tight tracking-tight drop-shadow-xs group-hover:text-primary transition-colors duration-200 min-w-0 ${
             imgSrc ? "text-white" : "text-foreground dark:text-white"
           }`}
         >
           {name}
-        </h3>
+        </h2>
 
         <span
           className={`flex items-center gap-1 backdrop-blur-md px-1.5 py-0.5 rounded-md text-[10px] sm:text-xs font-semibold shrink-0 ${
