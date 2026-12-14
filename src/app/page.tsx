@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { getFeaturedOrTrendingCategories } from "@/services/category.service";
 import { getGridVideos, VideoSortBy } from "@/services/video.service";
 import type { CategoryItem } from "@/components/common/CategoryRowScroller";
@@ -10,9 +11,6 @@ import { constructMetadata } from "@/utils/seo";
 /** Enable Incremental Static Regeneration (ISR) with a 60-second revalidation window. */
 export const revalidate = 60;
 
-/**
- * Generates home page SEO metadata; optimized to 50-60 characters for search engines.
- */
 export async function generateMetadata(): Promise<Metadata> {
   return constructMetadata({
     title: `Watch Free HD & 4K Adult Videos & Full Scenes | ${SITE_CONFIG.name}`,
@@ -21,9 +19,6 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-/**
- * Fetches top categories ordered by video count for the home scroller.
- */
 async function fetchCategories(): Promise<CategoryItem[]> {
   const categories = await getFeaturedOrTrendingCategories({
     limit: PAGINATION_CONFIG.HOME_CATEGORY_LIMIT,
@@ -38,10 +33,6 @@ async function fetchCategories(): Promise<CategoryItem[]> {
   }));
 }
 
-/**
- * Home Page (ISR-enabled Server Component)
- * Loads initial categories and latest videos in parallel and passes them to `VideoListingClient`.
- */
 export default async function HomePage() {
   const [categories, videoResponse] = await Promise.all([
     fetchCategories(),
@@ -52,9 +43,13 @@ export default async function HomePage() {
     }),
   ]);
 
+  // Prevent Next.js from caching an empty page during Docker build when DB is unreachable
+  if (!videoResponse?.videos || videoResponse.videos.length === 0) {
+    await connection();
+  }
+
   return (
     <div className="pt-4">
-      {/* Screen-reader H1 for primary page heading hierarchy */}
       <h1 className="sr-only">
         Watch Free HD & 4K Adult Videos & Full Scenes on {SITE_CONFIG.name}
       </h1>
