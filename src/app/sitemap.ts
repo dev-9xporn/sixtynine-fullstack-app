@@ -211,7 +211,6 @@ export default async function sitemap(props: {
             {
               title: video.title,
               thumbnail_loc: thumbnail,
-              player_loc: watchUrl,
               description: safeDescription,
               ...(typeof video.duration === "number" &&
                 video.duration > 0 && {
