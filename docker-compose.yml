@@ -40,7 +40,6 @@ services:
         max-size: "15m"
         max-file: "3"
     networks:
-      - sixtynine-internal
       - sixtynine-network
 
   caddy:
@@ -102,7 +101,6 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - sixtynine-internal
       - sixtynine-network
 
 volumes:
