@@ -112,6 +112,7 @@ export function VideoSchema({
         duration: formatIsoDuration(durationSeconds),
       }),
     url: pageUrl,
+    embedUrl: pageUrl,
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": pageUrl,

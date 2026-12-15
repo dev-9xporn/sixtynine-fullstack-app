@@ -197,11 +197,12 @@ export default async function sitemap(props: {
       });
 
       return videos.map((video) => {
+        const watchUrl = `${BASE_URL}/watch/${video.slug}`;
         const thumbnail = toAbsoluteUrl(video.thumbnailUrl);
         const safeDescription = video.description.slice(0, 2048);
 
         return {
-          url: `${BASE_URL}/watch/${video.slug}`,
+          url: watchUrl,
           lastModified: video.updatedAt ? new Date(video.updatedAt) : now,
           changeFrequency: "monthly",
           priority: 0.7,
@@ -210,6 +211,7 @@ export default async function sitemap(props: {
             {
               title: video.title,
               thumbnail_loc: thumbnail,
+              player_loc: watchUrl,
               description: safeDescription,
               ...(typeof video.duration === "number" &&
                 video.duration > 0 && {
